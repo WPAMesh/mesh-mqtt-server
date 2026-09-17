@@ -16,7 +16,7 @@ import (
 	"github.com/kabili207/mesh-mqtt-server/pkg/store"
 )
 
-var meshcoreClientRegex = regexp.MustCompile(`^mc-bridge-.+$`)
+var meshcoreClientRegex = regexp.MustCompile(`^mc-(bridge|br)-.+$`)
 
 // MeshCoreHookOptions contains configuration for the MeshCore hook.
 type MeshCoreHookOptions struct {
@@ -45,6 +45,9 @@ func (h *MeshCoreHook) EnrichClient(cd *models.ClientDetails, cl *mqtt.Client, u
 func (h *MeshCoreHook) CheckACL(cd *models.ClientDetails, cl *mqtt.Client, topic string, write bool) (bool, bool) {
 	if !cd.IsMeshCoreClient {
 		return false, false
+	}
+	if h.config.Settings.BridgeTopic != "" && topic == h.config.Settings.BridgeTopic {
+		return true, true
 	}
 	// Check raw-bytes topic (new protocol)
 	if h.config.Settings.Topic != "" && topic == h.config.Settings.Topic {
@@ -88,10 +91,14 @@ func (h *MeshCoreHook) Init(config any) error {
 	}
 
 	// Set defaults based on protocol
+	if h.config.Settings.BridgeTopic != "" {
+		h.Log.Info("MeshCore support enabled (bridge-frame protocol)",
+			"topic", h.config.Settings.BridgeTopic)
+	}
 	if h.config.Settings.Topic != "" {
 		h.Log.Info("MeshCore support enabled (raw-bytes protocol)",
 			"topic", h.config.Settings.Topic)
-	} else {
+	} else if h.config.Settings.BridgeTopic == "" {
 		// Set default topic prefix for legacy base64 protocol
 		if h.config.Settings.TopicPrefix == "" {
 			h.config.Settings.TopicPrefix = "meshcore"
@@ -112,8 +119,18 @@ func (h *MeshCoreHook) OnPublish(cl *mqtt.Client, pk packets.Packet) (packets.Pa
 	var rawData []byte
 	var meshID string
 
-	// Check raw-bytes topic (new protocol)
-	if h.config.Settings.Topic != "" && pk.TopicName == h.config.Settings.Topic {
+	if h.config.Settings.BridgeTopic != "" && pk.TopicName == h.config.Settings.BridgeTopic {
+		var err error
+		rawData, err = codec.DecodeBridgeFrame(pk.Payload, h.config.Settings.BridgeSecret)
+		if err != nil {
+			h.Log.Debug("failed to decode bridge frame",
+				"topic", pk.TopicName,
+				"error", err)
+			return pk, nil
+		}
+		meshID = "bridge"
+	} else if h.config.Settings.Topic != "" && pk.TopicName == h.config.Settings.Topic {
+		// Raw-bytes topic
 		rawData = []byte(pk.Payload)
 		meshID = "bridge" // Default mesh ID for raw-bytes protocol
 	} else if h.config.Settings.TopicPrefix != "" {

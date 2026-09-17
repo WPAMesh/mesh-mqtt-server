@@ -92,6 +92,13 @@ type MeshCoreSettings struct {
 	// If set, packets are received as raw bytes instead of base64.
 	// Example: "meshcore/bridge"
 	Topic string
+	// BridgeTopic is the MQTT topic for bridge-framed packets, the format used by
+	// EastMesh firmware and meshcore-go's default MQTT transport.
+	// Example: "meshcore/bridge/packets"
+	BridgeTopic string
+	// BridgeSecret is the XOR key for BridgeTopic frames, matching the
+	// firmware's "bridge.secret" pref. Empty means frames are in the clear.
+	BridgeSecret string
 	// TopicPrefix is the MQTT topic prefix for MeshCore packets (legacy base64 protocol).
 	// Used when Topic is not set. Default: "meshcore"
 	TopicPrefix string

@@ -115,11 +115,21 @@ meshSettings:
 # MeshCore Protocol Support
 # =============================================================================
 # Enables processing of MeshCore protocol packets received via MQTT.
-# MeshCore clients (client ID: meshcore-bridge-*) publish base64-encoded
-# packets to {topicPrefix}/{mesh_id} topics.
+# MeshCore clients are identified by client ID: mc-bridge-* (meshcore-go) or
+# mc-br-* (EastMesh firmware). Three payload formats are supported, each on its
+# own topic since the formats can't share one:
+#   bridgeTopic  magic + Fletcher-16 framed packets (EastMesh firmware, and
+#                meshcore-go's default MQTT transport)
+#   topic        bare packet bytes (vrybdpkt firmware, meshcore-go FramingRaw)
+#   topicPrefix  legacy base64 packets on {topicPrefix}/{mesh_id}. Only used
+#                when neither of the above is set.
 meshCore:
   enabled: false
-  # MQTT topic prefix for MeshCore packets (default: "meshcore")
+  # EastMesh firmware hardcodes this topic
+  # bridgeTopic: meshcore/bridge/packets
+  # Must match the firmware's "bridge.secret" pref. Leave empty if unset there.
+  # bridgeSecret: ""
+  # topic: meshcore/bridge
   # topicPrefix: meshcore
 
   # MeshCore observer ingest. Observer clients (e.g. meshcore-room-server)

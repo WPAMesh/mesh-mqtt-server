@@ -115,7 +115,7 @@ type ClientDetails struct {
 	VerifyChannel      string // Channel used for the current verification request
 	InvalidPackets     int
 	ValidGWChecker     func() bool
-	IsMeshCoreClient   bool            // True if this is a MeshCore client (mc-bridge-*)
+	IsMeshCoreClient   bool            // True if this is a MeshCore client (mc-bridge-* or mc-br-*)
 	IsMeshCoreObserver bool            // True if this is a MeshCore observer client (v1_<pubkey>)
 	ObserverPubKey     []byte          // Ed25519 public key of a MeshCore observer client
 	ObserverName       string          // Human-readable name reported by an observer (origin field)

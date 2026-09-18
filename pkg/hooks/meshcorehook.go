@@ -178,7 +178,7 @@ func (h *MeshCoreHook) OnPublish(cl *mqtt.Client, pk packets.Packet) (packets.Pa
 		"mesh_id", meshID,
 		"route_type", codec.RouteTypeName(packet.RouteType()),
 		"payload_type", codec.PayloadTypeName(packet.PayloadType()),
-		"path_len", packet.PathLen,
+		"hops", packet.HopCount(),
 		"payload_len", len(packet.Payload))
 
 	// Resolve the MQTT user ID from the publishing client

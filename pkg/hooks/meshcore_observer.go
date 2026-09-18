@@ -243,7 +243,7 @@ func (h *MeshCoreObserverHook) handlePacketMessage(cl *mqtt.Client, meshID strin
 		"origin", msg.Origin,
 		"route_type", codec.RouteTypeName(packet.RouteType()),
 		"payload_type", codec.PayloadTypeName(packet.PayloadType()),
-		"path_len", packet.PathLen,
+		"hops", packet.HopCount(),
 		"payload_len", len(packet.Payload))
 
 	// Resolve the MQTT user ID from the publishing client, if any. Observers
@@ -297,7 +297,7 @@ func processMeshCoreAdvert(log *slog.Logger, storage *store.Stores, authHook *Au
 		return
 	}
 
-	isDirect := packet.PathLen == 0
+	isDirect := packet.HopCount() == 0
 
 	logFields := []any{
 		"mesh_id", meshID,

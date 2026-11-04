@@ -362,3 +362,25 @@ func BuildAdminConnectionRows(nodes []NodeData, mc []MeshCoreClientData, observe
 	}
 	return rows
 }
+
+func getShortName(node NodeData) string {
+	if node.ShortName != "" {
+		return node.ShortName
+	}
+	return "?"
+}
+
+func getLongName(node NodeData) string {
+	if node.LongName != "" {
+		return node.LongName
+	}
+	return "unknown"
+}
+
+// observerShortKey abbreviates a hex public key for compact display.
+func observerShortKey(pubKey string) string {
+	if len(pubKey) <= 16 {
+		return pubKey
+	}
+	return pubKey[:8] + "…" + pubKey[len(pubKey)-8:]
+}

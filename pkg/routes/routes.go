@@ -147,7 +147,6 @@ func (wr *WebRouter) handleRequests(listenAddr string) error {
 	myRouter.HandleFunc("/login", wr.loginPage)
 	myRouter.HandleFunc("/api/set-mqtt-password", wr.setMqttPassword).Methods("POST")
 	myRouter.HandleFunc("/api/nodes", wr.getNodes).Methods("GET")
-	myRouter.HandleFunc("/api/nodes-html", wr.nodesHTML).Methods("GET")
 	myRouter.HandleFunc("/api/nodes-sse", wr.nodesSSE).Methods("GET")
 	myRouter.HandleFunc("/api/users", wr.getUsers).Methods("GET")
 	myRouter.HandleFunc("/api/users-html", wr.usersHTML).Methods("GET")

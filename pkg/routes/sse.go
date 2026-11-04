@@ -10,7 +10,6 @@ import (
 	"sync"
 	"time"
 
-	"github.com/a-h/templ"
 	"github.com/kabili207/mesh-mqtt-server/internal/web/components"
 	"github.com/kabili207/mesh-mqtt-server/pkg/models"
 	mccodec "github.com/kabili207/meshcore-go/core/codec"
@@ -401,42 +400,6 @@ func (wr *WebRouter) getNodesData(user *models.User, allUsers bool, connectedOnl
 	components.SortOtherClients(otherClients)
 
 	return nodes, meshcoreClients, observers, otherClients
-}
-
-// nodesHTML returns HTML fragments for htmx requests
-func (wr *WebRouter) nodesHTML(w http.ResponseWriter, r *http.Request) {
-	session, _ := wr.getSession(r)
-	user, err := wr.getUser(session)
-	if err != nil || user == nil {
-		http.Error(w, "Unauthorized", http.StatusUnauthorized)
-		return
-	}
-
-	query := r.URL.Query()
-	connectedOnly := query.Get("filter-connected") == "on"
-	validGatewayOnly := query.Get("filter-gateway") == "on"
-	allUsers := query.Get("all_users") == "true"
-
-	if allUsers && !user.IsAdminOrAbove() {
-		http.Error(w, "Forbidden", http.StatusForbidden)
-		return
-	}
-
-	nodes, _, _, _ := wr.getNodesData(user, allUsers, connectedOnly, validGatewayOnly)
-
-	w.Header().Set("Content-Type", "text/html")
-
-	var comp templ.Component
-	if allUsers {
-		comp = components.NodesTableContent(nodes, true)
-	} else {
-		comp = components.NodeGridContent(nodes)
-	}
-
-	if err := comp.Render(r.Context(), w); err != nil {
-		slog.Error("error rendering nodes HTML", "error", err)
-		http.Error(w, "Internal server error", http.StatusInternalServerError)
-	}
 }
 
 // usersHTML returns HTML fragments for htmx requests

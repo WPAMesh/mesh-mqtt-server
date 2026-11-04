@@ -80,10 +80,6 @@ html, body {
   height: 100%;
 }
 
-.hidden-ux {
-  visibility: hidden;
-}
-
 .main {
   height: 100%;
 
@@ -111,33 +107,8 @@ html, body {
   }
 }
 
-.logo-view {
-  flex-grow: 1;
-
-  & a > img,
-  & a > span {
-    vertical-align: middle;
-  }
-
-  & a > span {
-    font-size: 4rem;
-    color: var(--mg-color-green);
-  }
-}
-
-.logo {
-  /* Width controlled by utility classes (w-16 md:w-24) in template */
-}
-
 #header-nav {
   font-size: 120%;
-}
-
-.burger {
-  cursor: pointer;
-  background: none;
-  border: none;
-  color: inherit;
 }
 
 /* Mobile overrides */

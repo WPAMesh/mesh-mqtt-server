@@ -3,6 +3,7 @@ package routes
 import (
 	"context"
 	"crypto/rand"
+	"crypto/subtle"
 	"database/sql"
 	"encoding/base64"
 	"encoding/json"
@@ -13,6 +14,7 @@ import (
 	"net/http"
 	"net/url"
 	"strconv"
+	"strings"
 
 	"github.com/gorilla/sessions"
 	"github.com/kabili207/mesh-mqtt-server/internal/web/components"
@@ -39,12 +41,48 @@ func (wr *WebRouter) getUser(s *sessions.Session) (*models.User, error) {
 	return wr.storage.Users.GetByID(user_id)
 }
 
-func generateStateOauthCookie(http.ResponseWriter) string {
+// oauthStateCookie holds the state sent to Discord, so the callback can prove
+// the login started here. Without it, anyone could send a victim to our
+// callback with their own code and log them in as the attacker (login CSRF).
+const oauthStateCookie = "oauthstate"
+
+func (wr *WebRouter) generateStateOauthCookie(w http.ResponseWriter) (string, error) {
 	b := make([]byte, 16)
-	rand.Read(b)
+	if _, err := rand.Read(b); err != nil {
+		return "", err
+	}
 	state := base64.URLEncoding.EncodeToString(b)
 
-	return state
+	// Lax, not Strict: the callback is a top-level redirect from discord.com.
+	http.SetCookie(w, &http.Cookie{
+		Name:     oauthStateCookie,
+		Value:    state,
+		Path:     "/auth/discord",
+		MaxAge:   600,
+		HttpOnly: true,
+		Secure:   strings.HasPrefix(wr.config.BaseURL, "https://"),
+		SameSite: http.SameSiteLaxMode,
+	})
+	return state, nil
+}
+
+// checkOAuthState reports whether the callback's state matches the cookie set
+// when the login started. The cookie is single-use, so it is cleared either way.
+func (wr *WebRouter) checkOAuthState(w http.ResponseWriter, r *http.Request) bool {
+	cookie, err := r.Cookie(oauthStateCookie)
+	http.SetCookie(w, &http.Cookie{
+		Name:     oauthStateCookie,
+		Path:     "/auth/discord",
+		MaxAge:   -1,
+		HttpOnly: true,
+		Secure:   strings.HasPrefix(wr.config.BaseURL, "https://"),
+		SameSite: http.SameSiteLaxMode,
+	})
+	if err != nil || cookie.Value == "" {
+		return false
+	}
+	state := r.FormValue("state")
+	return subtle.ConstantTimeCompare([]byte(cookie.Value), []byte(state)) == 1
 }
 
 func (wr *WebRouter) getDiscordRedirectURI(r *http.Request) string {
@@ -56,7 +94,12 @@ func (wr *WebRouter) getDiscordRedirectURI(r *http.Request) string {
 }
 
 func (wr *WebRouter) discordLoginHandler(w http.ResponseWriter, r *http.Request) {
-	oauthStateString := generateStateOauthCookie(w)
+	oauthStateString, err := wr.generateStateOauthCookie(w)
+	if err != nil {
+		slog.Error("error generating OAuth state", "error", err)
+		http.Redirect(w, r, "/login?error="+components.LoginErrorFailed, http.StatusTemporaryRedirect)
+		return
+	}
 	redir := wr.getDiscordRedirectURI(r)
 	redirURI := oauth2.SetAuthURLParam("redirect_uri", redir)
 
@@ -78,6 +121,11 @@ func (wr *WebRouter) userLogoutHandler(w http.ResponseWriter, r *http.Request) {
 }
 
 func (wr *WebRouter) discordCallbackHandler(w http.ResponseWriter, r *http.Request) {
+	if !wr.checkOAuthState(w, r) {
+		slog.Warn("OAuth callback state mismatch", "remote_addr", r.RemoteAddr)
+		http.Redirect(w, r, "/login?error="+components.LoginErrorFailed, http.StatusTemporaryRedirect)
+		return
+	}
 	code := r.FormValue("code")
 	session, err := wr.sessionStore.Get(r, sessionName)
 	if err != nil {

@@ -1,0 +1,149 @@
+package components
+
+import "encoding/json"
+
+// bridgeKinds lists the traffic a bridge can forward, as (key, label) pairs.
+// Keys match the request_*/allow_* JSON fields.
+var bridgeKinds = [][2]string{
+	{"meshtastic", "Meshtastic gateways"},
+	{"meshcore", "MeshCore bridge"},
+	{"observer", "MeshCore observers"},
+}
+
+func bridgeKindsJSON() string {
+	data, _ := json.Marshal(bridgeKinds)
+	return string(data)
+}
+
+// MyBridgesSection lists the user's bridge credentials on the My Nodes page.
+templ MyBridgesSection(serverAddress string) {
+	<div id="my-bridges-section" data-server={ serverAddress }>
+		<div class="table-controls mt-6">
+			<h3>Bridges</h3>
+			<button class="btn btn-primary" data-bridge-action="open-request">Request Bridge</button>
+		</div>
+		<p class="text-tertiary text-sm mb-4">
+			A bridge lets your own MQTT broker forward Meshtastic gateway, MeshCore bridge, or MeshCore observer traffic here.
+			Each bridge gets its own login and needs admin approval before it can connect.
+		</p>
+		<table class="table--responsive" id="my-bridges-table">
+			<thead>
+				<tr>
+					<th>Name</th>
+					<th>Username</th>
+					<th>Requested</th>
+					<th>Status</th>
+					<th>Connections</th>
+					<th>Actions</th>
+				</tr>
+			</thead>
+			<tbody id="my-bridges-tbody">
+				<tr><td colspan="6" class="loading-message">Loading...</td></tr>
+			</tbody>
+		</table>
+	</div>
+
+	<div id="bridge-request-modal" class="modal-overlay">
+		<div class="modal-content bridge-modal-content">
+			<button class="modal-close" data-bridge-action="close-modal">&times;</button>
+			<h3>Request a Bridge</h3>
+			<form id="bridge-request-form" onsubmit="event.preventDefault();">
+				<div class="form-group">
+					<label for="bridge-name">Name</label>
+					<input type="text" id="bridge-name" class="input-field" maxlength="64" placeholder="Pittsburgh observer broker" required/>
+				</div>
+				<div class="form-group">
+					<label>Traffic to forward</label>
+					for _, k := range bridgeKinds {
+						<label class="toggle-label bridge-kind-toggle">
+							<input type="checkbox" name="bridge-request-kind" value={ k[0] } class="toggle-checkbox"/>
+							<span class="toggle-switch"></span>
+							{ k[1] }
+						</label>
+					}
+				</div>
+				<div class="form-group">
+					<label for="bridge-notes">Notes for the admins</label>
+					<textarea id="bridge-notes" class="input-field" rows="3" placeholder="What is this broker, and whose nodes does it carry?"></textarea>
+				</div>
+			</form>
+			<div class="modal-actions">
+				<button class="btn" data-bridge-action="close-modal">Cancel</button>
+				<button class="btn btn-primary" data-bridge-action="submit-request">Request</button>
+			</div>
+		</div>
+	</div>
+
+	<div id="bridge-credentials-modal" class="modal-overlay">
+		<div class="modal-content bridge-modal-content">
+			<button class="modal-close" data-bridge-action="close-modal">&times;</button>
+			<h3>Bridge Credentials</h3>
+			<p class="mb-4">Copy the password now. It won't be shown again; you can generate a new one later.</p>
+			<div class="credential-box mb-4">
+				<label class="font-bold mb-2">Server</label>
+				<div class="copy-field"><code id="bridge-cred-server"></code></div>
+			</div>
+			<div class="credential-box mb-4">
+				<label class="font-bold mb-2">Username</label>
+				<div class="copy-field">
+					<code id="bridge-cred-username"></code>
+					<button class="copy-btn btn btn-sm" data-bridge-action="copy" data-copy-from="bridge-cred-username">Copy</button>
+				</div>
+			</div>
+			<div class="credential-box mb-4">
+				<label class="font-bold mb-2">Password</label>
+				<div class="copy-field">
+					<code id="bridge-cred-password"></code>
+					<button class="copy-btn btn btn-sm" data-bridge-action="copy" data-copy-from="bridge-cred-password">Copy</button>
+				</div>
+			</div>
+			<p class="text-tertiary text-sm">
+				The bridge can't connect until an admin approves it. See the README for an example Mosquitto bridge config.
+			</p>
+			<div class="modal-actions">
+				<button class="btn btn-primary" data-bridge-action="close-modal">Done</button>
+			</div>
+		</div>
+	</div>
+	@templ.Raw("<script>window.bridgeKinds = " + bridgeKindsJSON() + ";</script>")
+	<script src="/static/bridges.js"></script>
+}
+
+// BridgesPage is the admin page for reviewing and granting bridge requests.
+templ BridgesPage(data BridgesPageData) {
+	@Base("Bridges - WPAmesh") {
+		@Layout(LayoutProps{
+			IsSuperuser:    data.IsSuperuser,
+			IsAdmin:        data.IsAdmin,
+			ShowSetupGuide: false,
+		}) {
+			<div id="bridges-page">
+				<div class="table-controls">
+					<h3>Bridges</h3>
+				</div>
+				<p class="text-tertiary text-sm mb-4">
+					Meshtastic gateway traffic from a bridge is trusted like a validated gateway's and is sent to RF by other gateways.
+					Saving or revoking drops the bridge's live sessions so the change applies right away.
+				</p>
+				<table class="table--responsive" id="admin-bridges-table">
+					<thead>
+						<tr>
+							<th>Name</th>
+							<th>Owner</th>
+							<th>Username</th>
+							<th>Requested</th>
+							<th>Granted</th>
+							<th>Status</th>
+							<th>Actions</th>
+						</tr>
+					</thead>
+					<tbody id="admin-bridges-tbody">
+						<tr><td colspan="7" class="loading-message">Loading...</td></tr>
+					</tbody>
+				</table>
+			</div>
+			@templ.Raw("<script>window.bridgeKinds = " + bridgeKindsJSON() + ";</script>")
+			<script src="/static/bridges.js"></script>
+		}
+	}
+}

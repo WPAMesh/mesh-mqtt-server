@@ -241,6 +241,10 @@ func (h *MeshtasticHook) CheckACL(cd *models.ClientDetails, cl *mqtt.Client, top
 		return false, false
 	}
 
+	if cd.Bridge != nil {
+		return h.checkBridgeACL(cd, topic, write)
+	}
+
 	if !cd.IsMeshDevice() {
 		// Non-mesh devices can write to mesh topics, but doing so marks them as
 		// a publisher and blocks all future reads. This prevents unauthorized
@@ -330,8 +334,10 @@ func (h *MeshtasticHook) makeGatewayValidator(userID int) func() bool {
 }
 
 func (h *MeshtasticHook) isPublisherValidGateway(pubID meshtastic.NodeID) bool {
-	client := h.config.AuthHook.GetClientByNodeID(pubID)
-	return client != nil && client.IsValidGateway()
+	if client := h.config.AuthHook.GetClientByNodeID(pubID); client != nil {
+		return client.IsValidGateway()
+	}
+	return h.config.AuthHook.GetBridgeForGateway(pubID) != nil
 }
 
 func (h *MeshtasticHook) shouldBlockUnvalidatedGatewayMessage(topic string) bool {
@@ -547,8 +553,9 @@ func (h *MeshtasticHook) OnPublished(cl *mqtt.Client, pk packets.Packet) {
 			return
 		}
 
-		// Redirect if: non-mesh device OR mesh device that's not a valid gateway
-		shouldRedirect := !cd.IsMeshDevice() || !cd.IsValidGateway()
+		// Redirect if: non-mesh device OR mesh device that's not a valid gateway.
+		// Meshtastic bridges are trusted like valid gateways.
+		shouldRedirect := !cd.IsMeshtasticBridge() && (!cd.IsMeshDevice() || !cd.IsValidGateway())
 
 		if shouldRedirect {
 			matches := gatewayTopicRegex.FindStringSubmatch(pk.TopicName)

@@ -165,6 +165,12 @@ func (wr *WebRouter) handleRequests(listenAddr string) error {
 	myRouter.HandleFunc("/api/blocked-nodes", wr.getBlockedNodes).Methods("GET")
 	myRouter.HandleFunc("/api/blocked-nodes", wr.blockNode).Methods("POST")
 	myRouter.HandleFunc("/api/blocked-nodes/{nodeId}", wr.unblockNode).Methods("DELETE")
+	myRouter.HandleFunc("/bridges", wr.bridgesPage)
+	myRouter.HandleFunc("/api/bridges", wr.getBridges).Methods("GET")
+	myRouter.HandleFunc("/api/bridges", wr.createBridge).Methods("POST")
+	myRouter.HandleFunc("/api/bridges/{id}", wr.updateBridge).Methods("PUT")
+	myRouter.HandleFunc("/api/bridges/{id}", wr.deleteBridge).Methods("DELETE")
+	myRouter.HandleFunc("/api/bridges/{id}/password", wr.resetBridgePassword).Methods("POST")
 	myRouter.HandleFunc("/map", wr.mapPage)
 	myRouter.HandleFunc("/auth/logout", wr.userLogoutHandler)
 	myRouter.HandleFunc("/auth/discord/login", wr.discordLoginHandler)
@@ -620,11 +626,18 @@ func (wr *WebRouter) deleteUser(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
+	// Deleting the user cascades to their bridges, so collect them first to
+	// drop any live bridge sessions afterward.
+	bridges, _ := wr.storage.Bridges.GetByOwner(id)
+
 	err = wr.storage.Users.DeleteUser(id)
 	if err != nil {
 		slog.Error("error deleting user", "error", err, "user_id", id)
 		http.Error(w, "Internal server error", http.StatusInternalServerError)
 		return
+	}
+	for _, b := range bridges {
+		wr.MqttServer.DisconnectUser(b.UserName)
 	}
 
 	w.Header().Set("Content-Type", "application/json")

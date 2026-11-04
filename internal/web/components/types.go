@@ -156,3 +156,9 @@ type ForwardingStatusData struct {
 	Enabled bool
 	Targets []ForwardingTargetData
 }
+
+// BridgesPageData holds data for the admin bridges page
+type BridgesPageData struct {
+	IsSuperuser bool
+	IsAdmin     bool
+}

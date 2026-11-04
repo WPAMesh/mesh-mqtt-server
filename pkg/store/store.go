@@ -22,6 +22,7 @@ type Stores struct {
 	NodeDB         NodeInfoStore
 	MeshCoreNodes  MeshCoreNodeStore
 	BlockedNodes   BlockedNodeStore
+	Bridges        BridgeStore
 	db             *sqlx.DB
 }
 
@@ -34,6 +35,7 @@ func New(dbconn *sqlx.DB) (*Stores, error) {
 		NodeDB:        NewNodeDB(dbconn),
 		MeshCoreNodes: NewMeshCoreNodeDB(dbconn),
 		BlockedNodes:  NewBlockedNodeStore(dbconn),
+		Bridges:       NewBridgeStore(dbconn),
 	}, nil
 }
 

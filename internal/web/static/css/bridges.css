@@ -1,0 +1,58 @@
+/* ========================================
+   Bridges: request/credential modals, badges
+   ======================================== */
+
+:root {
+  --bridge-badge-bg: light-dark(#6c757d1a, #6c757d33);
+  --bridge-badge-text: light-dark(#495057, #ced4da);
+  --bridge-approved-bg: light-dark(#50a3671a, #50a36733);
+  --bridge-approved-text: light-dark(#2f7a45, #7fd39a);
+  --bridge-pending-bg: light-dark(#fd7e141a, #fd7e1433);
+  --bridge-pending-text: light-dark(#b35600, #ffad66);
+}
+
+.bridge-modal-content {
+  padding: 1.5rem;
+  width: 100%;
+  max-width: 520px;
+}
+
+.badge {
+  &.bridge-badge {
+    background-color: var(--bridge-badge-bg);
+    color: var(--bridge-badge-text);
+    margin: 0 0.25rem 0.25rem 0;
+  }
+
+  &.bridge-badge-approved {
+    background-color: var(--bridge-approved-bg);
+    color: var(--bridge-approved-text);
+  }
+
+  &.bridge-badge-pending {
+    background-color: var(--bridge-pending-bg);
+    color: var(--bridge-pending-text);
+  }
+}
+
+.toggle-label.bridge-kind-toggle {
+  display: flex;
+  margin-bottom: 0.5rem;
+}
+
+.bridge-notes {
+  white-space: pre-wrap;
+  max-width: 24rem;
+}
+
+#my-bridges-table,
+#admin-bridges-table {
+  & .loading-message {
+    text-align: center;
+    padding: 1rem;
+  }
+
+  & td[data-label="Actions"] .btn {
+    margin: 0 0.25rem 0.25rem 0;
+  }
+}

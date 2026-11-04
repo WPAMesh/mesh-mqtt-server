@@ -43,6 +43,16 @@ func (h *MeshCoreHook) EnrichClient(cd *models.ClientDetails, cl *mqtt.Client, u
 
 // CheckACL handles ACL decisions for MeshCore clients.
 func (h *MeshCoreHook) CheckACL(cd *models.ClientDetails, cl *mqtt.Client, topic string, write bool) (bool, bool) {
+	if cd.Bridge != nil {
+		if !h.isBridgeTopic(topic) {
+			return false, false
+		}
+		if !cd.Bridge.AllowMeshCore {
+			h.Log.Debug("ACL denied: bridge lacks MeshCore grant",
+				"client", cd.ClientID, "bridge", cd.Bridge.Name, "topic", topic)
+		}
+		return true, cd.Bridge.AllowMeshCore
+	}
 	if !cd.IsMeshCoreClient {
 		return false, false
 	}
@@ -61,6 +71,22 @@ func (h *MeshCoreHook) CheckACL(cd *models.ClientDetails, cl *mqtt.Client, topic
 	h.Log.Debug("meshcore client denied access to non-meshcore topic",
 		"client", cd.ClientID, "topic", topic)
 	return true, false
+}
+
+// isBridgeTopic reports whether topic is one of the configured MeshCore packet
+// topics. Unlike the mc-bridge client check, the legacy prefix only matches a
+// single mesh ID segment, so a grant here doesn't also open the observer feed
+// that shares the prefix.
+func (h *MeshCoreHook) isBridgeTopic(topic string) bool {
+	s := h.config.Settings
+	if (s.BridgeTopic != "" && topic == s.BridgeTopic) || (s.Topic != "" && topic == s.Topic) {
+		return true
+	}
+	if s.TopicPrefix == "" {
+		return false
+	}
+	meshID, ok := strings.CutPrefix(topic, s.TopicPrefix+"/")
+	return ok && meshID != "" && !strings.Contains(meshID, "/")
 }
 
 // ID returns the unique identifier for this hook.

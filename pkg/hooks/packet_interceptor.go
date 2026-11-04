@@ -333,6 +333,13 @@ func (h *MeshtasticHook) checkPacketVerification(client *models.ClientDetails, e
 
 func (h *MeshtasticHook) processNodeInfo(c *models.ClientDetails, env *pb.ServiceEnvelope, data *pb.Data, user *pb.User) {
 
+	// Nothing behind a bridge belongs to the bridge's owner, so treat it all
+	// as overheard.
+	if c != nil && c.Bridge != nil {
+		h.saveOverheardIdentity(user)
+		return
+	}
+
 	if c == nil || !c.IsMeshDevice() {
 		// The only time this should happen is when a client sends a node info
 		// and immediately loses connection
@@ -357,14 +364,7 @@ func (h *MeshtasticHook) processNodeInfo(c *models.ClientDetails, env *pb.Servic
 	//clientNode, _ := meshtastic.ParseNodeID(c.NodeID)
 	if c.NodeDetails.NodeID.String() != user.Id {
 		// Relayed from the mesh — save identity to the mesh-wide node DB
-		nid, err := meshtastic.ParseNodeID(user.Id)
-		if err == nil {
-			go func() {
-				if err := h.config.Storage.NodeDB.SaveNodeIdentity(uint32(nid), user.LongName, user.ShortName, user.Role.String(), user.HwModel.String()); err != nil {
-					h.Log.Error("error saving overheard node identity", "node_id", nid, "error", err)
-				}
-			}()
-		}
+		h.saveOverheardIdentity(user)
 		return
 	}
 	c.SyncUserID()
@@ -424,6 +424,20 @@ func (h *MeshtasticHook) processNodeInfo(c *models.ClientDetails, env *pb.Servic
 		// Notify subscribers about node info change
 		go h.config.AuthHook.NotifyClientChange()
 	}
+}
+
+// saveOverheardIdentity records a relayed node's identity in the mesh-wide
+// node DB without assigning it to any user.
+func (h *MeshtasticHook) saveOverheardIdentity(user *pb.User) {
+	nid, err := meshtastic.ParseNodeID(user.Id)
+	if err != nil {
+		return
+	}
+	go func() {
+		if err := h.config.Storage.NodeDB.SaveNodeIdentity(uint32(nid), user.LongName, user.ShortName, user.Role.String(), user.HwModel.String()); err != nil {
+			h.Log.Error("error saving overheard node identity", "node_id", nid, "error", err)
+		}
+	}()
 }
 
 func (c *MeshtasticHook) processTraceroute(env *pb.ServiceEnvelope, data *pb.Data, disco *pb.RouteDiscovery) {
@@ -522,7 +536,7 @@ func (c *MeshtasticHook) getHopsAway(packet *pb.MeshPacket) int {
 }
 
 func (h *MeshtasticHook) processPosition(c *models.ClientDetails, env *pb.ServiceEnvelope, pos *pb.Position) {
-	if c == nil || !c.IsMeshDevice() {
+	if c == nil || (!c.IsMeshDevice() && c.Bridge == nil) {
 		return
 	}
 
@@ -532,28 +546,9 @@ func (h *MeshtasticHook) processPosition(c *models.ClientDetails, env *pb.Servic
 	}
 
 	sendingNode := meshtastic.NodeID(pkt.From)
-	if env.GatewayId != sendingNode.String() {
+	if c.Bridge != nil || env.GatewayId != sendingNode.String() {
 		// Relayed position — save to mesh-wide node DB if valid
-		if pos.LatitudeI != nil && pos.LongitudeI != nil {
-			lat := float64(*pos.LatitudeI) * 1e-7
-			lon := float64(*pos.LongitudeI) * 1e-7
-			go func() {
-				node, err := h.config.Storage.NodeDB.GetNode(uint32(sendingNode))
-				if err != nil {
-					h.Log.Error("error loading overheard node", "node_id", sendingNode, "error", err)
-					return
-				}
-				if node == nil {
-					node = &models.NodeInfo{NodeID: sendingNode}
-				}
-				node.Latitude = &lat
-				node.Longitude = &lon
-				node.LastSeen = util.Ptr(time.Now())
-				if err := h.config.Storage.NodeDB.SaveInfo(node); err != nil {
-					h.Log.Error("error saving overheard node position", "node_id", sendingNode, "error", err)
-				}
-			}()
-		}
+		h.saveOverheardPosition(sendingNode, pos)
 		return
 	}
 
@@ -589,6 +584,32 @@ func (h *MeshtasticHook) processPosition(c *models.ClientDetails, env *pb.Servic
 		return
 	}
 	h.Log.Info("updated node position", "node", c.NodeDetails.NodeID, "lat", lat, "lon", lon)
+}
+
+// saveOverheardPosition records a relayed node's position in the mesh-wide
+// node DB without assigning it to any user.
+func (h *MeshtasticHook) saveOverheardPosition(sendingNode meshtastic.NodeID, pos *pb.Position) {
+	if pos.LatitudeI == nil || pos.LongitudeI == nil {
+		return
+	}
+	lat := float64(*pos.LatitudeI) * 1e-7
+	lon := float64(*pos.LongitudeI) * 1e-7
+	go func() {
+		node, err := h.config.Storage.NodeDB.GetNode(uint32(sendingNode))
+		if err != nil {
+			h.Log.Error("error loading overheard node", "node_id", sendingNode, "error", err)
+			return
+		}
+		if node == nil {
+			node = &models.NodeInfo{NodeID: sendingNode}
+		}
+		node.Latitude = &lat
+		node.Longitude = &lon
+		node.LastSeen = util.Ptr(time.Now())
+		if err := h.config.Storage.NodeDB.SaveInfo(node); err != nil {
+			h.Log.Error("error saving overheard node position", "node_id", sendingNode, "error", err)
+		}
+	}()
 }
 
 func (h *MeshtasticHook) processMapReport(c *models.ClientDetails, env *pb.ServiceEnvelope, report *pb.MapReport) {

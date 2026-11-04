@@ -143,8 +143,12 @@ func (h *MeshCoreObserverHook) CheckACL(cd *models.ClientDetails, cl *mqtt.Clien
 	}
 
 	// Non-observer clients (mapping tools) may read the observer feed, matching
-	// {prefix}/{IATA}/{PUBKEY}/{packets,status}. They may not write it.
+	// {prefix}/{IATA}/{PUBKEY}/{packets,status}. They may not write it, unless
+	// they are a bridge granted observer forwarding.
 	if isObserverFeedTopic(topic, prefix) {
+		if cd.Bridge != nil && cd.Bridge.AllowObserver {
+			return true, h.checkBridgeFeed(cd, topic, prefix, write)
+		}
 		if write {
 			h.Log.Info("non-observer client denied write to observer feed",
 				"client", cd.ClientID, "topic", topic)
@@ -155,6 +159,27 @@ func (h *MeshCoreObserverHook) CheckACL(cd *models.ClientDetails, cl *mqtt.Clien
 
 	// Not an observer topic; let other checkers decide.
 	return false, false
+}
+
+// checkBridgeFeed lets a bridge publish for any observer, but never hands it
+// back a feed it publishes itself, which would loop through a two-way bridge.
+func (h *MeshCoreObserverHook) checkBridgeFeed(cd *models.ClientDetails, topic, prefix string, write bool) bool {
+	feed := observerFeedKey(topic, prefix)
+	if write {
+		if cd.BridgedOrigins.Add(feed) {
+			h.Log.Info("bridge forwarding for observer",
+				"client", cd.ClientID, "bridge", cd.Bridge.Name, "feed", feed)
+		}
+		return true
+	}
+	return !cd.BridgedOrigins.Has(feed)
+}
+
+// observerFeedKey returns the "{IATA}/{PUBKEY}" part of an observer feed topic,
+// prefixed so it can't collide with Meshtastic node IDs in BridgedOrigins.
+func observerFeedKey(topic, prefix string) string {
+	rest := topic[len(prefix):]
+	return "observer:" + rest[:strings.LastIndex(rest, "/")]
 }
 
 // observerConnection reports whether the connection being ACL-checked is an
@@ -271,7 +296,8 @@ func (h *MeshCoreObserverHook) handleStatusMessage(cl *mqtt.Client, meshID strin
 	}
 
 	if msg.Origin != "" && h.config.AuthHook != nil {
-		if client := h.config.AuthHook.GetClient(cl.ID); client != nil {
+		// A bridge carries many observers, so it has no single name to record.
+		if client := h.config.AuthHook.GetClient(cl.ID); client != nil && client.Bridge == nil {
 			client.Lock()
 			client.ObserverName = msg.Origin
 			client.Unlock()

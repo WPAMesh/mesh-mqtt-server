@@ -165,6 +165,17 @@ func (h *AuthHook) OnConnectAuthenticate(cl *mqtt.Client, pk packets.Packet) boo
 		return true
 	}
 
+	if isBridgeUsername(user) {
+		if cd, found := h.authenticateBridge(cl, user, string(pass)); found {
+			if cd == nil {
+				h.Log.Warn("bridge authentication failed", "username", user, "client", clientID, "remote_addr", cl.Net.Remote)
+				return false
+			}
+			h.storeAuthenticatedClient(cl, cd)
+			return true
+		}
+	}
+
 	validatedUser := h.validateUser(user, string(pass))
 	if validatedUser == nil {
 		h.Log.Warn("authentication failed", "username", user, "client", clientID, "remote_addr", cl.Net.Remote)
@@ -235,10 +246,22 @@ func (h *AuthHook) OnACLCheck(cl *mqtt.Client, topic string, write bool) bool {
 			"cached_user", cd.MqttUserName,
 			"live_user", liveUser,
 			"topic", topic)
+		// Bridge grants are tied to the credential, so never apply one
+		// connection's bridge permissions (or lack of them) to another.
+		if cd.Bridge != nil || isBridgeUsername(liveUser) {
+			return false
+		}
 	}
 
 	// $SYS topics: superuser only
 	if sysFilter.FilterMatches(topic) {
+		// Bridges carry their owner's user ID, which may be a superuser's.
+		// Mosquitto bridges also publish connection state under $SYS by
+		// default, so this is expected noise rather than a warning.
+		if cd.Bridge != nil {
+			h.Log.Debug("ACL denied: bridge accessing $SYS topic", "client", cl.ID, "topic", topic)
+			return false
+		}
 		isSU, err := h.config.Storage.Users.IsSuperuser(cd.UserID)
 		if err != nil {
 			h.Log.Warn("error checking superuser status", "user_id", cd.UserID, "error", err)

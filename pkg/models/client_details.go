@@ -24,6 +24,7 @@ type MeshMqttServer interface {
 	GetAllClients() []*ClientDetails
 	GetUserClients(userID string) []*ClientDetails
 	GetClient(clientID string) *ClientDetails
+	DisconnectUser(username string) int
 }
 
 // PortNumStats tracks packet counts for a specific port number
@@ -124,6 +125,47 @@ type ClientDetails struct {
 	OkToMqttStats      OkToMqttStats   // Stats tracking for OK to MQTT flag on gateway packets
 	DirectMCNodes      map[string]bool // Direct-connect MeshCore node pubkey hexes tracked by this MeshCore client
 	ConnectedAt        time.Time       // When this client connected
+
+	// Bridge is set when the client authenticated with a bridge credential.
+	// It is a snapshot taken at connect time; grant changes kick the session.
+	Bridge *MqttBridge
+	// BridgedOrigins holds the Meshtastic gateway IDs and observer feeds this
+	// bridge has published as, so they can be credited to it and never echoed back.
+	BridgedOrigins OriginSet
+}
+
+// OriginSet is a concurrency-safe set of origin identifiers. It has its own
+// lock so ACL checks can consult it without taking the ClientDetails lock.
+type OriginSet struct {
+	mu  sync.RWMutex
+	ids map[string]struct{}
+}
+
+// Add records id and reports whether it was not already present.
+func (s *OriginSet) Add(id string) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.ids == nil {
+		s.ids = make(map[string]struct{})
+	}
+	if _, ok := s.ids[id]; ok {
+		return false
+	}
+	s.ids[id] = struct{}{}
+	return true
+}
+
+func (s *OriginSet) Has(id string) bool {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	_, ok := s.ids[id]
+	return ok
+}
+
+func (s *OriginSet) Len() int {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return len(s.ids)
 }
 
 type NodeInfo struct {
@@ -149,6 +191,12 @@ func (c *ClientDetails) IsMeshDevice() bool {
 	return c.NodeDetails != nil || c.ProxyType != ""
 }
 
+// IsMeshtasticBridge reports whether this is a bridge trusted to carry
+// Meshtastic gateway traffic.
+func (c *ClientDetails) IsMeshtasticBridge() bool {
+	return c.Bridge != nil && c.Bridge.AllowMeshtastic
+}
+
 // AddDirectMCNode registers a direct-connect MeshCore node pubkey on this client.
 func (c *ClientDetails) AddDirectMCNode(pubKeyHex string) {
 	c.Lock()
@@ -160,6 +208,9 @@ func (c *ClientDetails) AddDirectMCNode(pubKeyHex string) {
 }
 
 func (c *ClientDetails) GetDisplayName() string {
+	if c.Bridge != nil {
+		return c.Bridge.Name
+	}
 	if c.NodeDetails != nil {
 		return c.NodeDetails.GetDisplayName()
 	}

@@ -221,9 +221,52 @@ Forwarding:
 - Rewrite topics to place your network under a regional hierarchy
 - Forward to multiple servers for redundancy or different purposes
 
+### Inbound Bridges
+
+Users who run their own broker (for example to collect MeshCore observers or Meshtastic gateways for a local map) can forward that traffic here with a bridge credential. A user requests one from the Bridges section of My Nodes, picks the kinds of traffic it will carry, and gets a generated `bridge_xxxxxxxx` username and password. The bridge can't connect until an admin grants at least one permission on the Bridges admin page.
+
+| Grant | Allows |
+|-------|--------|
+| Meshtastic gateways | Read/write `msh/...`. Gateway-topic packets are trusted like a validated gateway's, so other validated gateways (and other bridges) receive them and they reach RF. |
+| MeshCore bridge | Read/write the configured `meshCore.bridgeTopic`, `meshCore.topic`, or `{topicPrefix}/{mesh_id}` topics. |
+| MeshCore observers | Write `{prefix}/{IATA}/{PUBKEY}/{status,packets}` for any observer key, without per-observer signatures. |
+
+Some rules worth knowing:
+
+- A bridge never receives traffic it published itself (tracked per gateway ID and per observer feed), so a two-way bridge can't loop.
+- A bridge can't publish as the server's own node or as a node that is connected directly.
+- Like validated gateways, bridges get no concrete traffic on non-gateway Meshtastic topics.
+- Nodes heard through a bridge are recorded as overheard and aren't assigned to the bridge's owner.
+- Changing a bridge's grants, resetting its password, or deleting it drops its live sessions immediately.
+
+Example Mosquitto bridge on the user's broker:
+
+```
+connection wpamesh
+address mqtt.example.com:1883
+remote_username bridge_1a2b3c4d
+remote_password <password>
+remote_clientid mybroker-wpamesh
+cleansession true
+# The server doesn't understand Mosquitto's private bridge handshake
+try_private false
+# Bridges may not publish to $SYS
+notifications false
+
+# Meshtastic gateway traffic, both directions. Only protobuf (2/e) topics are
+# accepted under msh/, so don't bridge the json tree.
+topic msh/US/Gateway/2/e/# both 0
+
+# MeshCore observer feeds, forwarded one way
+topic meshcore/+/+/packets out 0
+topic meshcore/+/+/status out 0
+```
+
 ### Access Control
 
 The server implements role-based access control (ACL) for all MQTT operations:
+
+- **Bridges**: Only the topics their admin-approved grants allow (see Inbound Bridges)
 
 - **Superusers**: Full access to all topics including `$SYS` system topics
 - **Gateway-Enabled Mesh Devices**: Can publish packets that will be relayed over LoRa (requires permission + verification)

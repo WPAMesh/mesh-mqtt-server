@@ -45,6 +45,10 @@ templ MyNodesPage(data MyNodesPageData) {
 			</div>
 
 			if data.MqttConfig != nil {
+				@MyBridgesSection(data.MqttConfig.ServerAddress)
+			}
+
+			if data.MqttConfig != nil {
 				@templ.Raw("<script>window.mqttTopics = { standard: '" + data.MqttConfig.RootTopic + "', gateway: '" + data.MqttConfig.GatewayTopic + "' };</script>")
 			}
 			<script>

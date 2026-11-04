@@ -16,6 +16,7 @@ import (
 	"github.com/kabili207/mesh-mqtt-server/pkg/config"
 	"github.com/kabili207/mesh-mqtt-server/pkg/models"
 	"github.com/kabili207/mesh-mqtt-server/pkg/store"
+	"github.com/kabili207/mesh-mqtt-server/pkg/util"
 )
 
 // MeshCoreObserverHookOptions contains configuration for the observer hook.
@@ -350,8 +351,10 @@ func processMeshCoreAdvert(log *slog.Logger, storage *store.Stores, authHook *Au
 	if advert.AppData != nil {
 		nodeInfo.NodeType = int16(advert.AppData.NodeType)
 		nodeInfo.Name = advert.AppData.Name
-		nodeInfo.Latitude = advert.AppData.Lat
-		nodeInfo.Longitude = advert.AppData.Lon
+		if advert.AppData.HasLocation() && !util.IsNullIsland(*advert.AppData.Lat, *advert.AppData.Lon) {
+			nodeInfo.Latitude = advert.AppData.Lat
+			nodeInfo.Longitude = advert.AppData.Lon
+		}
 
 		logFields = append(logFields,
 			"node_type", codec.NodeTypeName(advert.AppData.NodeType),

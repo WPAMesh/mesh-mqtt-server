@@ -558,6 +558,10 @@ func (h *MeshtasticHook) processPosition(c *models.ClientDetails, env *pb.Servic
 
 	lat := float64(*pos.LatitudeI) * 1e-7
 	lon := float64(*pos.LongitudeI) * 1e-7
+	if util.IsNullIsland(lat, lon) {
+		h.Log.Debug("ignoring null island position", "node", sendingNode, "lat", lat, "lon", lon)
+		return
+	}
 
 	if c.NodeDetails == nil {
 		nid, err := meshtastic.ParseNodeID(env.GatewayId)
@@ -594,6 +598,10 @@ func (h *MeshtasticHook) saveOverheardPosition(sendingNode meshtastic.NodeID, po
 	}
 	lat := float64(*pos.LatitudeI) * 1e-7
 	lon := float64(*pos.LongitudeI) * 1e-7
+	if util.IsNullIsland(lat, lon) {
+		h.Log.Debug("ignoring null island position", "node", sendingNode, "lat", lat, "lon", lon)
+		return
+	}
 	go func() {
 		node, err := h.config.Storage.NodeDB.GetNode(uint32(sendingNode))
 		if err != nil {
@@ -627,12 +635,12 @@ func (h *MeshtasticHook) processMapReport(c *models.ClientDetails, env *pb.Servi
 		return
 	}
 
-	if report.LatitudeI == 0 && report.LongitudeI == 0 {
-		return
-	}
-
 	lat := float64(report.LatitudeI) * 1e-7
 	lon := float64(report.LongitudeI) * 1e-7
+	if util.IsNullIsland(lat, lon) {
+		h.Log.Debug("ignoring null island position from map report", "node", sendingNode, "lat", lat, "lon", lon)
+		return
+	}
 
 	if c.NodeDetails == nil {
 		nid, err := meshtastic.ParseNodeID(env.GatewayId)

@@ -16,6 +16,7 @@ type ObserverClaimStore interface {
 	GetByID(id int) (*models.ObserverClaim, error)
 	GetByOwner(userID int) ([]*models.ObserverClaim, error)
 	GetPending() ([]*models.ObserverClaim, error)
+	GetConfirmed() ([]*models.ObserverClaim, error)
 	GetConfirmedByPubKey(pubKey string) (*models.ObserverClaim, error)
 	Add(claim *models.ObserverClaim) error
 	// Confirm marks a pending claim as confirmed and drops every other pending
@@ -60,6 +61,12 @@ func (s *postgresObserverClaimStore) GetByOwner(userID int) ([]*models.ObserverC
 func (s *postgresObserverClaimStore) GetPending() ([]*models.ObserverClaim, error) {
 	claims := []*models.ObserverClaim{}
 	err := s.db.Select(&claims, `SELECT * FROM observer_claims WHERE confirmed_at IS NULL ORDER BY created;`)
+	return claims, err
+}
+
+func (s *postgresObserverClaimStore) GetConfirmed() ([]*models.ObserverClaim, error) {
+	claims := []*models.ObserverClaim{}
+	err := s.db.Select(&claims, `SELECT * FROM observer_claims WHERE confirmed_at IS NOT NULL;`)
 	return claims, err
 }
 

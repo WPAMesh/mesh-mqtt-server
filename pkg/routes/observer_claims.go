@@ -119,6 +119,22 @@ func (wr *WebRouter) addClaimedObservers(user *models.User, byKey map[string]*co
 	}
 }
 
+// addObserverOwners labels observers on All connections with their confirmed
+// owner, so admins can unlink them.
+func (wr *WebRouter) addObserverOwners(byKey map[string]*components.ObserverClientData) {
+	claims, err := wr.storage.ObserverClaims.GetConfirmed()
+	if err != nil {
+		slog.Error("error fetching observer claims", "error", err)
+		return
+	}
+	for _, claim := range claims {
+		if o := byKey[claim.PubKey]; o != nil {
+			o.UserDisplay = wr.getUserDisplayByID(claim.UserID)
+			o.ClaimID = claim.ID
+		}
+	}
+}
+
 func (wr *WebRouter) createObserverClaim(w http.ResponseWriter, r *http.Request) {
 	session, _ := wr.getSession(r)
 	user, err := wr.getUser(session)

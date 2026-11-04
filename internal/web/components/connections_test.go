@@ -1,6 +1,9 @@
 package components
 
-import "testing"
+import (
+	"strings"
+	"testing"
+)
 
 func TestBuildConnectionRowsStatuses(t *testing.T) {
 	rows := BuildConnectionRows(
@@ -63,5 +66,54 @@ func TestObserverRowClaims(t *testing.T) {
 	offline := observerRow(ObserverClientData{PubKey: "CC", ClaimID: 4})
 	if offline.Tone != ToneOff || offline.Status != "Offline" {
 		t.Errorf("offline claimed observer = {%s %q}, want off / Offline", offline.Tone, offline.Status)
+	}
+}
+
+func TestBuildAdminConnectionRows(t *testing.T) {
+	rows := BuildAdminConnectionRows(
+		[]NodeData{{NodeID: "!1", LongName: "Hill", IsConnected: true, IsValidGateway: true, UserDisplay: "amy"}},
+		nil,
+		[]ObserverClientData{{Name: "Obs", PubKey: "AA", IsConnected: true, UserDisplay: "sam", ClaimID: 9}},
+		[]OtherClientData{{ClientID: "script", UserDisplay: "lee"}},
+		[]BridgeRowData{{ID: 4, Name: "EMQX", Owner: "kim"}},
+	)
+	byID := map[string]ConnectionRow{}
+	for _, r := range rows {
+		if !r.Admin {
+			t.Errorf("row %s not marked admin", r.ID)
+		}
+		byID[r.ID] = r
+	}
+
+	mt := byID["mt-!1"]
+	if mt.Owner != "amy" || mt.NodeID != "!1" || !mt.HasActions() {
+		t.Errorf("meshtastic admin row = %+v, want owner amy with a block action", mt)
+	}
+	if obs := byID["obs-AA"]; obs.Owner != "sam" || obs.ClaimID != 9 {
+		t.Errorf("observer admin row = %+v, want owner sam and claim 9", obs)
+	}
+	if br := byID["br-4"]; br.Owner != "kim" || br.Note == "" || br.BridgeID != 4 {
+		t.Errorf("bridge admin row = %+v, want owner kim, review note and bridge ID", br)
+	}
+	if other := byID["other-script"]; other.HasActions() || strings.Contains(other.Note, "your") {
+		t.Errorf("other admin row = %+v, want no actions and no owner-facing wording", other)
+	}
+}
+
+func TestForwardingSummary(t *testing.T) {
+	cases := []struct {
+		targets []ForwardingTargetData
+		tone    string
+		text    string
+	}{
+		{nil, ToneOff, "Forwarding is on, but no targets are configured"},
+		{[]ForwardingTargetData{{Connected: true}, {Connected: true}}, ToneOK, "Forwarding to 2 targets"},
+		{[]ForwardingTargetData{{Connected: true}, {}}, ToneWarn, "Forwarding: 1 of 2 targets disconnected"},
+	}
+	for _, c := range cases {
+		s := &ForwardingStatusData{Enabled: true, Targets: c.targets}
+		if tone, text := forwardingTone(s), forwardingSummary(s); tone != c.tone || text != c.text {
+			t.Errorf("got %s %q, want %s %q", tone, text, c.tone, c.text)
+		}
 	}
 }

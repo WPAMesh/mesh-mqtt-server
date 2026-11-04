@@ -1,145 +1,57 @@
 package components
 
-import "encoding/json"
-
-func blockedNodesToJSON(nodes []BlockedNodeRowData) string {
-	data, _ := json.Marshal(nodes)
-	return string(data)
-}
-
 templ BlockedNodesPage(data BlockedNodesPageData) {
-	@Base("Blocked Nodes - WPAmesh") {
+	@Base("Blocked nodes - WPAmesh") {
 		@Layout(LayoutProps{
-			Active:         PageBlocked,
-			IsSuperuser:    data.IsSuperuser,
-			IsAdmin:        data.IsAdmin,
-			ShowSetupGuide: false,
+			Active:      PageBlocked,
+			IsSuperuser: data.IsSuperuser,
+			IsAdmin:     data.IsAdmin,
 		}) {
-			<div id="blocked-nodes-page">
-				<div class="table-controls">
-					<h3>Blocked Nodes</h3>
-					<button class="btn btn-primary" onclick="openBlockNodeModal()">Block Node</button>
+			<div class="page-head">
+				<div>
+					<h1>Blocked nodes</h1>
+					<p class="page-head__summary" id="blocked-summary" aria-live="polite"></p>
 				</div>
-				<table class="table--responsive" id="blocked-nodes-table">
-					<thead>
-						<tr>
-							<th>Node</th>
-							<th>Name</th>
-							<th>Reason</th>
-							<th>Blocked At</th>
-							<th>Blocked By</th>
-							<th>Actions</th>
-						</tr>
-					</thead>
-					<tbody id="blocked-nodes-tbody">
-						<tr>
-							<td colspan="6" class="loading-message">Loading...</td>
-						</tr>
-					</tbody>
-				</table>
+				<button type="button" class="button button--gold" data-admin-action="block">Block a node</button>
 			</div>
-
+			<table class="dtable" id="blocked-nodes-table">
+				<thead>
+					<tr>
+						<th>Node</th>
+						<th>Reason</th>
+						<th>Blocked</th>
+						<th><span class="visually-hidden">Actions</span></th>
+					</tr>
+				</thead>
+				<tbody id="blocked-nodes-tbody">
+					<tr><td colspan="4" class="dtable__empty">Loading…</td></tr>
+				</tbody>
+			</table>
 			@BlockNodeModal()
-
-			<script>
-				let allBlockedNodes = [];
-
-				function openBlockNodeModal() {
-					document.getElementById('block-node-id').value = '';
-					document.getElementById('block-reason').value = '';
-					document.getElementById('block-node-modal').classList.add('opened');
-				}
-
-				function closeBlockModal() {
-					document.getElementById('block-node-modal').classList.remove('opened');
-				}
-
-				function submitBlockNode() {
-					const nodeId = document.getElementById('block-node-id').value.trim();
-					const reason = document.getElementById('block-reason').value.trim();
-
-					if (!nodeId) {
-						alert('Node ID is required');
-						return;
-					}
-
-					// Validate node ID format (! followed by 8 hex chars)
-					if (!/^![0-9a-f]{8}$/i.test(nodeId)) {
-						alert('Invalid node ID format. Expected format: !aabbccdd');
-						return;
-					}
-
-					fetch('/api/blocked-nodes', {
-						method: 'POST',
-						headers: { 'Content-Type': 'application/json' },
-						body: JSON.stringify({ node_id: nodeId, reason: reason })
-					})
-					.then(response => {
-						if (!response.ok) {
-							return response.text().then(text => { throw new Error(text || 'Failed to block node'); });
-						}
-						return response.json();
-					})
-					.then(data => {
-						closeBlockModal();
-						refreshBlockedNodesTable();
-					})
-					.catch(error => {
-						alert('Failed to block node: ' + error.message);
-					});
-				}
-
-				function confirmUnblockNode(nodeId, name) {
-					const label = name ? name + ' (' + nodeId + ')' : nodeId;
-					if (confirm('Unblock node ' + label + '?')) {
-						unblockNode(nodeId);
-					}
-				}
-
-				function unblockNode(nodeId) {
-					fetch('/api/blocked-nodes/' + encodeURIComponent(nodeId), {
-						method: 'DELETE'
-					})
-					.then(response => {
-						if (!response.ok) {
-							return response.text().then(text => { throw new Error(text || 'Failed to unblock node'); });
-						}
-						return response.json();
-					})
-					.then(data => {
-						refreshBlockedNodesTable();
-					})
-					.catch(error => {
-						alert('Failed to unblock node: ' + error.message);
-					});
-				}
-			</script>
+			<script src="/static/admin.js"></script>
 		}
 	}
 }
 
+// BlockNodeModal is shared by Blocked nodes and the Block node action on All
+// connections, which fills in the node ID.
 templ BlockNodeModal() {
-	<div id="block-node-modal">
-		<div class="blocked-node-modal-content">
-			<div class="blocked-node-modal-header">
-				<span class="blocked-node-modal-close" onclick="closeBlockModal()">&times;</span>
-				<h2>Block Node</h2>
+	<div id="block-node-modal" class="modal-overlay">
+		<div class="modal-content setup setup--narrow" role="dialog" aria-modal="true" aria-labelledby="block-title">
+			<button type="button" class="modal-close" aria-label="Close" data-admin-action="close-modal">&times;</button>
+			<div class="setup__head">
+				<h2 id="block-title">Block a node</h2>
 			</div>
-			<div class="blocked-node-modal-body">
-				<form id="block-node-form" onsubmit="event.preventDefault(); submitBlockNode();">
-					<div class="form-group">
-						<label for="block-node-id">Node ID</label>
-						<input type="text" id="block-node-id" class="input-field" placeholder="!aabbccdd" required/>
-					</div>
-					<div class="form-group">
-						<label for="block-reason">Reason</label>
-						<input type="text" id="block-reason" class="input-field" placeholder="Flooding the mesh"/>
-					</div>
-				</form>
-			</div>
-			<div class="blocked-node-modal-footer">
-				<button class="btn" onclick="closeBlockModal()">Cancel</button>
-				<button class="btn btn-danger" onclick="submitBlockNode()">Block</button>
+			<form id="block-node-form" class="setup__fields" onsubmit="event.preventDefault()">
+				<label class="setup__label" for="block-node-id">Node ID</label>
+				<input type="text" id="block-node-id" class="input-field mono" placeholder="!aabbccdd" autocomplete="off" spellcheck="false" required/>
+				<label class="setup__label" for="block-reason">Reason</label>
+				<input type="text" id="block-reason" class="input-field" placeholder="Flooding the mesh"/>
+				<p class="setup__msg" id="block-msg" role="status"></p>
+			</form>
+			<div class="setup__nav">
+				<button type="button" class="button" data-admin-action="close-modal">Cancel</button>
+				<button type="button" class="button button--danger" data-admin-action="submit-block">Block</button>
 			</div>
 		</div>
 	</div>
@@ -148,51 +60,49 @@ templ BlockNodeModal() {
 templ BlockedNodeRow(node BlockedNodeRowData) {
 	<tr>
 		<td data-label="Node">
-			if node.NodeColor != "" {
-				<span class="node-color-chip" style={ "background-color:" + node.NodeColor }></span>
-			}
-			<code>{ node.NodeID }</code>
-		</td>
-		<td data-label="Name">
-			if node.LongName != "" {
-				{ node.LongName }
-				if node.ShortName != "" {
-					<span class="text-tertiary"> ({ node.ShortName })</span>
+			<div class="dtable__who">
+				if node.NodeColor != "" {
+					<span class="node-color-chip" style={ "background-color:" + node.NodeColor }></span>
 				}
-			} else {
-				<em class="text-tertiary">Unknown</em>
-			}
+				<div class="min-w-0">
+					if node.LongName != "" {
+						<span class="dtable__name">{ node.LongName }</span>
+					} else {
+						<span class="dtable__name dtable__name--muted">Unknown node</span>
+					}
+					<span class="dtable__ident">
+						{ node.NodeID }
+						if node.ShortName != "" {
+							{ " · " + node.ShortName }
+						}
+					</span>
+				</div>
+			</div>
 		</td>
 		<td data-label="Reason">
 			if node.Reason != "" {
 				{ node.Reason }
 			} else {
-				<em class="text-tertiary">No reason given</em>
+				<span class="text-tertiary">No reason given</span>
 			}
 		</td>
-		<td data-label="Blocked At">{ node.BlockedAt }</td>
-		<td data-label="Blocked By">
+		<td data-label="Blocked">
+			{ node.BlockedAt }
 			if node.BlockedBy != "" {
-				{ node.BlockedBy }
-			} else {
-				<em class="text-tertiary">Unknown</em>
+				<span class="dtable__sub">by { node.BlockedBy }</span>
 			}
 		</td>
-		<td data-label="Actions">
-			<button class="btn btn-sm btn-primary" onclick={ templ.JSFuncCall("confirmUnblockNode", node.NodeID, node.LongName) }>Unblock</button>
+		<td class="dtable__actions">
+			<button type="button" class="button button--small" data-admin-action="unblock" data-node-id={ node.NodeID } data-node-name={ node.LongName }>Unblock</button>
 		</td>
 	</tr>
 }
 
 templ BlockedNodesTableContent(nodes []BlockedNodeRowData) {
 	if len(nodes) == 0 {
-		<tr>
-			<td colspan="6" class="text-tertiary" style="text-align:center; padding:2rem;">No blocked nodes</td>
-		</tr>
-	} else {
-		for _, node := range nodes {
-			@BlockedNodeRow(node)
-		}
+		<tr><td colspan="4" class="dtable__empty">No blocked nodes</td></tr>
 	}
-	@templ.Raw("<script>allBlockedNodes = " + blockedNodesToJSON(nodes) + ";</script>")
+	for _, node := range nodes {
+		@BlockedNodeRow(node)
+	}
 }

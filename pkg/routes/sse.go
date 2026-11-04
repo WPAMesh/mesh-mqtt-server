@@ -3,7 +3,6 @@ package routes
 import (
 	"bytes"
 	"encoding/hex"
-	"encoding/json"
 	"fmt"
 	"log/slog"
 	"net/http"
@@ -120,71 +119,18 @@ func (wr *WebRouter) nodesSSE(w http.ResponseWriter, r *http.Request) {
 
 		var buf bytes.Buffer
 
-		// Regular users get the unified My connections list instead of the
-		// per-protocol tables admins see.
-		if !isAdmin {
-			rows := components.BuildConnectionRows(nodes, meshcoreClients, observers, otherClients, wr.getBridgeRows(user))
-			if err := components.ConnectionListContent(rows).Render(ctx, &buf); err != nil {
-				return err
-			}
-			if _, err := fmt.Fprintf(w, "event: connections-update\ndata: %s\n\n", escapeSSEData(buf.String())); err != nil {
-				return err
-			}
-			flusher.Flush()
-			return nil
+		var rows []components.ConnectionRow
+		if isAdmin {
+			rows = components.BuildAdminConnectionRows(nodes, meshcoreClients, observers, otherClients, wr.getAllBridgeRows())
+		} else {
+			rows = components.BuildConnectionRows(nodes, meshcoreClients, observers, otherClients, wr.getBridgeRows(user))
 		}
-
-		if err := components.NodesTableContent(nodes, true).Render(ctx, &buf); err != nil {
+		if err := components.ConnectionListContent(rows).Render(ctx, &buf); err != nil {
 			return err
 		}
-
-		// Send SSE event for nodes
-		_, err := fmt.Fprintf(w, "event: nodes-update\ndata: %s\n\n", escapeSSEData(buf.String()))
-		if err != nil {
+		if _, err := fmt.Fprintf(w, "event: connections-update\ndata: %s\n\n", escapeSSEData(buf.String())); err != nil {
 			return err
 		}
-
-		// Send validation errors as a separate JSON event
-		validationErrors := getValidationErrorsData(nodes)
-		validationJSON, _ := json.Marshal(validationErrors)
-		_, err = fmt.Fprintf(w, "event: validation-errors-update\ndata: %s\n\n", string(validationJSON))
-		if err != nil {
-			return err
-		}
-
-		// Send meshcore clients update
-		buf.Reset()
-		if err := components.MeshCoreClientsTableContent(meshcoreClients, isAdmin).Render(ctx, &buf); err != nil {
-			return err
-		}
-
-		_, err = fmt.Fprintf(w, "event: meshcore-clients-update\ndata: %s\n\n", escapeSSEData(buf.String()))
-		if err != nil {
-			return err
-		}
-
-		// Send observers update
-		buf.Reset()
-		if err := components.ObserversTableContent(observers, isAdmin).Render(ctx, &buf); err != nil {
-			return err
-		}
-
-		_, err = fmt.Fprintf(w, "event: observers-update\ndata: %s\n\n", escapeSSEData(buf.String()))
-		if err != nil {
-			return err
-		}
-
-		// Send other clients update
-		buf.Reset()
-		if err := components.OtherClientsTableContent(otherClients, isAdmin).Render(ctx, &buf); err != nil {
-			return err
-		}
-
-		_, err = fmt.Fprintf(w, "event: other-clients-update\ndata: %s\n\n", escapeSSEData(buf.String()))
-		if err != nil {
-			return err
-		}
-
 		flusher.Flush()
 		return nil
 	}
@@ -234,17 +180,6 @@ func escapeSSEData(s string) string {
 		}
 	}
 	return result.String()
-}
-
-// getValidationErrorsData extracts validation errors from nodes for SSE
-func getValidationErrorsData(nodes []components.NodeData) map[string][]string {
-	errors := make(map[string][]string)
-	for _, node := range nodes {
-		if node.NodeID != "" && len(node.ValidationErrors) > 0 {
-			errors[node.NodeID] = node.ValidationErrors
-		}
-	}
-	return errors
 }
 
 // getNodesData retrieves nodes, meshcore clients, and other clients data for display
@@ -337,6 +272,10 @@ func (wr *WebRouter) getNodesData(user *models.User, allUsers bool, connectedOnl
 		if c.IsMeshCoreObserver {
 			addObserverClient(observerByKey, c, ipAddr, userDisplay)
 			continue
+		}
+
+		if c.Bridge != nil {
+			continue // listed as bridge rows, from the database
 		}
 
 		if !c.IsMeshDevice() {
@@ -443,7 +382,9 @@ func (wr *WebRouter) getNodesData(user *models.User, allUsers bool, connectedOnl
 		}
 	}
 
-	if !allUsers {
+	if allUsers {
+		wr.addObserverOwners(observerByKey)
+	} else {
 		wr.addClaimedObservers(user, observerByKey, connectedOnly)
 	}
 
@@ -532,7 +473,7 @@ func (wr *WebRouter) usersHTML(w http.ResponseWriter, r *http.Request) {
 	}
 
 	w.Header().Set("Content-Type", "text/html")
-	if err := components.UsersTableContent(userRows, user.IsSuperuser).Render(r.Context(), w); err != nil {
+	if err := components.UsersTableContent(userRows, user.ID, user.IsSuperuser).Render(r.Context(), w); err != nil {
 		slog.Error("error rendering users HTML", "error", err)
 		http.Error(w, "Internal server error", http.StatusInternalServerError)
 	}

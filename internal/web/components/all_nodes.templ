@@ -1,55 +1,28 @@
 package components
 
 templ AllNodesPage(data AllNodesPageData) {
-	@Base("All Nodes - WPAmesh") {
+	@Base("All connections - WPAmesh") {
 		@Layout(LayoutProps{
-			Active:         PageAllNodes,
-			IsSuperuser:    data.IsSuperuser,
-			IsAdmin:        data.IsAdmin,
-			ShowSetupGuide: false,
+			Active:      PageAllNodes,
+			IsSuperuser: data.IsSuperuser,
+			IsAdmin:     data.IsAdmin,
 		}) {
-
-			<div id="tables-example">
-				<div class="table-controls">
-					<h3>All Nodes</h3>
-					<div class="filter-controls">
-						<input type="hidden" id="filter-connected" name="filter-connected" value="on"/>
-						<label class="toggle-label text-sm">
-							Valid Gateways Only
-							<input type="checkbox" id="filter-gateway" name="filter-gateway" class="toggle-checkbox"/>
-							<span class="toggle-switch"></span>
-						</label>
-						<label class="toggle-label text-sm">
-							Auto-Refresh (15s)
-							<input type="checkbox" id="auto-refresh" class="toggle-checkbox"/>
-							<span class="toggle-switch"></span>
-						</label>
-					</div>
+			<div class="page-head">
+				<div>
+					<h1>All connections</h1>
+					<p class="page-head__summary" id="conn-summary" aria-live="polite"></p>
 				</div>
-				@NodesTable(data.Nodes, true)
-
-				<!-- Validation Errors Modal -->
-				@ValidationModal()
-
-				<!-- Store validation errors for JavaScript access -->
-				@ValidationErrorsData(data.Nodes)
-
-				<h3 class="mt-6">MeshCore Clients</h3>
-				@MeshCoreClientsTable(data.MeshCoreClients, true)
-
-				<h3 class="mt-6">MeshCore Observers</h3>
-				@ObserversTable(data.Observers, true)
-
-				<h3 class="mt-6">Other Connections</h3>
-				@OtherClientsTable(data.OtherClients, true)
-
-				<!-- Forwarding Status Panel -->
-				@ForwardingStatusPanel(data.ForwardingStatus)
 			</div>
-
+			if data.ForwardingStatus != nil && data.ForwardingStatus.Enabled {
+				@ForwardingBanner(data.ForwardingStatus)
+			}
+			@connectionControls(true)
+			@ConnectionList(BuildAdminConnectionRows(data.Nodes, data.MeshCoreClients, data.Observers, data.OtherClients, data.Bridges), true)
+			@BlockNodeModal()
 			<script>
 				window.isAdmin = true;
 			</script>
+			<script src="/static/admin.js"></script>
 		}
 	}
 }

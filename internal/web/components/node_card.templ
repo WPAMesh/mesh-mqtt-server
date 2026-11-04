@@ -3,7 +3,6 @@ package components
 import (
 	"encoding/json"
 	"fmt"
-	"strconv"
 )
 
 func nodeValidationErrorsJSON(nodes []NodeData) string {
@@ -15,6 +14,11 @@ func nodeValidationErrorsJSON(nodes []NodeData) string {
 	}
 	data, _ := json.Marshal(errors)
 	return string(data)
+}
+
+// ValidationErrorsData renders a script that stores validation errors for the modal
+templ ValidationErrorsData(nodes []NodeData) {
+	@templ.Raw("<script>window.nodeValidationErrors = " + nodeValidationErrorsJSON(nodes) + ";</script>")
 }
 
 // NodeCard renders a single node card
@@ -91,11 +95,6 @@ templ NodeGridContent(nodes []NodeData) {
 		}
 	}
 	@ValidationErrorsData(nodes)
-}
-
-// ValidationErrorsData renders a script that stores validation errors for the modal
-templ ValidationErrorsData(nodes []NodeData) {
-	@templ.Raw("<script>window.nodeValidationErrors = " + nodeValidationErrorsJSON(nodes) + ";</script>")
 }
 
 // NodeTableRow renders a single row in the nodes table (for admin view)
@@ -235,29 +234,6 @@ templ NodeTableRow(node NodeData, showUser bool) {
 	</tr>
 }
 
-// NodesTable renders a table of nodes (for admin view, SSE updates handled by vanilla JS)
-templ NodesTable(nodes []NodeData, showUser bool) {
-	<table class="table--responsive nodes-table" id="nodes-table">
-		<thead>
-			<tr>
-				<th>Node ID</th>
-				<th colspan="2">Name</th>
-				<th>Root Topic</th>
-				<th>Proxy</th>
-				<th>Address</th>
-				<th>Downlink?</th>
-				<th>Valid <abbr title="gateway">GW</abbr>?</th>
-				if showUser {
-					<th>User</th>
-				}
-			</tr>
-		</thead>
-		<tbody id="nodes-tbody">
-			@NodesTableContent(nodes, showUser)
-		</tbody>
-	</table>
-}
-
 // NodesTableContent renders just the table body content (for SSE updates)
 templ NodesTableContent(nodes []NodeData, showUser bool) {
 	if len(nodes) == 0 {
@@ -270,169 +246,6 @@ templ NodesTableContent(nodes []NodeData, showUser bool) {
 		}
 	}
 	@ValidationErrorsData(nodes)
-}
-
-// MeshCoreClientsTable renders a table of MeshCore clients
-// SSE updates handled by vanilla JS
-templ MeshCoreClientsTable(clients []MeshCoreClientData, showUser bool) {
-	<table class="table--responsive" id="meshcore-clients-table">
-		<thead>
-			<tr>
-				<th>Client ID</th>
-				<th>Node</th>
-				<th>Node Type</th>
-				<th>Address</th>
-				if showUser {
-					<th>User</th>
-				}
-			</tr>
-		</thead>
-		<tbody id="meshcore-clients-tbody">
-			@MeshCoreClientsTableContent(clients, showUser)
-		</tbody>
-	</table>
-}
-
-// MeshCoreClientsTableContent renders just the meshcore clients table content (for SSE updates)
-templ MeshCoreClientsTableContent(clients []MeshCoreClientData, showUser bool) {
-	if len(clients) == 0 {
-		<tr>
-			<td colspan={ meshCoreClientsColSpan(showUser) }><i>No meshcore clients</i></td>
-		</tr>
-	} else {
-		for _, client := range clients {
-			<tr>
-				<td>{ client.ClientID }</td>
-				<td>
-					if client.NodeName != "" {
-						{ client.NodeName }
-					} else {
-						<i>unknown</i>
-					}
-				</td>
-				<td>
-					if client.NodeType != "" {
-						{ client.NodeType }
-					} else {
-						<i>-</i>
-					}
-				</td>
-				<td>
-					if client.IsConnected {
-						{ client.Address }
-					} else {
-						<i>disconnected</i>
-					}
-				</td>
-				if showUser {
-					<td>{ client.UserDisplay }</td>
-				}
-			</tr>
-		}
-	}
-}
-
-// ObserversTable renders a table of MeshCore observer clients
-templ ObserversTable(observers []ObserverClientData, showUser bool) {
-	<table class="table--responsive" id="observers-table">
-		<thead>
-			<tr>
-				<th>Name</th>
-				<th>Public Key</th>
-				<th>Address</th>
-				<th>Conns</th>
-				if showUser {
-					<th>User</th>
-				}
-			</tr>
-		</thead>
-		<tbody id="observers-tbody">
-			@ObserversTableContent(observers, showUser)
-		</tbody>
-	</table>
-}
-
-// ObserversTableContent renders just the observers table content (for SSE updates)
-templ ObserversTableContent(observers []ObserverClientData, showUser bool) {
-	if len(observers) == 0 {
-		<tr>
-			<td colspan={ observersColSpan(showUser) }><i>No observers</i></td>
-		</tr>
-	} else {
-		for _, obs := range observers {
-			<tr>
-				<td>
-					if obs.Name != "" {
-						{ obs.Name }
-					} else {
-						<i>unknown</i>
-					}
-				</td>
-				<td class="mono">
-					if obs.PubKey != "" {
-						{ observerShortKey(obs.PubKey) }
-					} else {
-						<i>-</i>
-					}
-				</td>
-				<td>
-					if obs.IsConnected {
-						{ obs.Address }
-					} else {
-						<i>disconnected</i>
-					}
-				</td>
-				<td>{ observerConns(obs.Connections) }</td>
-				if showUser {
-					<td>{ obs.UserDisplay }</td>
-				}
-			</tr>
-		}
-	}
-}
-
-// OtherClientsTable renders a table of other (non-mesh) clients
-// SSE updates handled by vanilla JS
-templ OtherClientsTable(clients []OtherClientData, showUser bool) {
-	<table class="table--responsive" id="other-clients-table">
-		<thead>
-			<tr>
-				<th>Client ID</th>
-				<th>Address</th>
-				if showUser {
-					<th>User</th>
-				}
-			</tr>
-		</thead>
-		<tbody id="other-clients-tbody">
-			@OtherClientsTableContent(clients, showUser)
-		</tbody>
-	</table>
-}
-
-// OtherClientsTableContent renders just the other clients table content (for SSE updates)
-templ OtherClientsTableContent(clients []OtherClientData, showUser bool) {
-	if len(clients) == 0 {
-		<tr>
-			<td colspan={ otherClientsColSpan(showUser) }><i>No other clients</i></td>
-		</tr>
-	} else {
-		for _, client := range clients {
-			<tr>
-				<td>{ client.ClientID }</td>
-				<td>
-					if client.Address != "" {
-						{ client.Address }
-					} else {
-						<i>disconnected</i>
-					}
-				</td>
-				if showUser {
-					<td>{ client.UserDisplay }</td>
-				}
-			</tr>
-		}
-	}
 }
 
 // Helper functions
@@ -541,38 +354,12 @@ func colSpan(showUser bool) string {
 	return "9"
 }
 
-func otherClientsColSpan(showUser bool) string {
-	if showUser {
-		return "3"
-	}
-	return "2"
-}
-
-func meshCoreClientsColSpan(showUser bool) string {
-	if showUser {
-		return "5"
-	}
-	return "4"
-}
-
-func observersColSpan(showUser bool) string {
-	if showUser {
-		return "5"
-	}
-	return "4"
-}
-
 // observerShortKey abbreviates a hex public key for compact display.
 func observerShortKey(pubKey string) string {
 	if len(pubKey) <= 16 {
 		return pubKey
 	}
 	return pubKey[:8] + "…" + pubKey[len(pubKey)-8:]
-}
-
-// observerConns renders the live connection count for a deduplicated observer.
-func observerConns(n int) string {
-	return strconv.Itoa(n)
 }
 
 func mobileColSpan(showUser bool) string {

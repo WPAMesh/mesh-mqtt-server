@@ -98,9 +98,23 @@ func (wr *WebRouter) getBridgeRows(user *models.User) []components.BridgeRowData
 		slog.Error("error fetching bridges for connections list", "error", err, "user_id", user.ID)
 		return nil
 	}
+	return wr.bridgeRows(bridges, false)
+}
+
+// getAllBridgeRows returns every bridge, with owners, for All connections.
+func (wr *WebRouter) getAllBridgeRows() []components.BridgeRowData {
+	bridges, err := wr.storage.Bridges.GetAll()
+	if err != nil {
+		slog.Error("error fetching bridges for connections list", "error", err)
+		return nil
+	}
+	return wr.bridgeRows(bridges, true)
+}
+
+func (wr *WebRouter) bridgeRows(bridges []*models.MqttBridge, includeOwner bool) []components.BridgeRowData {
 	rows := make([]components.BridgeRowData, 0, len(bridges))
 	for _, b := range bridges {
-		resp := wr.bridgeToResponse(b, false)
+		resp := wr.bridgeToResponse(b, includeOwner)
 		forwards := []string{}
 		if b.RequestMeshtastic {
 			forwards = append(forwards, "Meshtastic gateways")
@@ -119,6 +133,7 @@ func (wr *WebRouter) getBridgeRows(user *models.User) []components.BridgeRowData
 			Approved:    b.IsApproved(),
 			Connections: resp.Connections,
 			Origins:     resp.Origins,
+			Owner:       resp.Owner,
 		})
 	}
 	return rows

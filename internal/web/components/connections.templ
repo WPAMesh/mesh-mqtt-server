@@ -2,10 +2,13 @@ package components
 
 // ConnectionList is the unified list on My connections. Its body is replaced
 // over SSE by the "connections-update" event.
-templ ConnectionList(rows []ConnectionRow) {
-	<div class="conn-list">
+templ ConnectionList(rows []ConnectionRow, admin bool) {
+	<div class={ "conn-list", templ.KV("conn-list--admin", admin) }>
 		<div class="conn-list__head" aria-hidden="true">
 			<span>Connection</span>
+			if admin {
+				<span>Owner</span>
+			}
 			<span>Type</span>
 			<span>Status</span>
 			<span>Address</span>
@@ -33,6 +36,9 @@ templ ConnectionListContent(rows []ConnectionRow) {
 						}
 					</span>
 				</span>
+				if row.Admin {
+					<span class="conn__owner">{ orDash(row.Owner) }</span>
+				}
 				<span class="conn__type">{ row.TypeLabel }</span>
 				<span class={ "conn__status tone-" + row.Tone }><span aria-hidden="true">{ row.StatusIcon() } </span>{ row.Status }</span>
 				<span class="conn__address">{ row.Address }</span>
@@ -83,20 +89,40 @@ templ ConnectionListContent(rows []ConnectionRow) {
 				}
 				if row.HasActions() {
 					<div class="conn__actions">
-						if row.IsMeshtastic {
-							<button type="button" class="button button--small" onclick="openSetup('mt')">Setup instructions</button>
-						}
-						if row.ClaimID != 0 {
-							<button type="button" class="button button--small button--danger" data-claim-action="unlink" data-claim-id={ intToStr(row.ClaimID) } data-claim-name={ row.Name }>Unlink observer</button>
-						}
-						if row.BridgeID != 0 {
-							<button type="button" class="button button--small" data-bridge-action="reset-password" data-bridge-id={ intToStr(row.BridgeID) } data-bridge-name={ row.Name }>New password</button>
-							<button type="button" class="button button--small button--danger" data-bridge-action="delete" data-bridge-id={ intToStr(row.BridgeID) } data-bridge-name={ row.Name }>Delete bridge</button>
+						if row.Admin {
+							@adminRowActions(row)
+						} else {
+							@ownerRowActions(row)
 						}
 					</div>
 				}
 			</div>
 		</details>
+	}
+}
+
+templ ownerRowActions(row ConnectionRow) {
+	if row.IsMeshtastic {
+		<button type="button" class="button button--small" onclick="openSetup('mt')">Setup instructions</button>
+	}
+	if row.BridgeID != 0 {
+		<button type="button" class="button button--small" data-bridge-action="reset-password" data-bridge-id={ intToStr(row.BridgeID) } data-bridge-name={ row.Name }>New password</button>
+		<button type="button" class="button button--small button--danger" data-bridge-action="delete" data-bridge-id={ intToStr(row.BridgeID) } data-bridge-name={ row.Name }>Delete bridge</button>
+	}
+	if row.ClaimID != 0 {
+		<button type="button" class="button button--small button--danger" data-claim-action="unlink" data-claim-id={ intToStr(row.ClaimID) } data-claim-name={ row.Name }>Unlink observer</button>
+	}
+}
+
+templ adminRowActions(row ConnectionRow) {
+	if row.NodeID != "" {
+		<button type="button" class="button button--small button--danger" data-admin-action="block" data-node-id={ row.NodeID } data-node-name={ row.Name }>Block node</button>
+	}
+	if row.BridgeID != 0 {
+		<a class="button button--small" href={ templ.SafeURL("/bridges#bridge-" + intToStr(row.BridgeID)) }>Review bridge</a>
+	}
+	if row.ClaimID != 0 {
+		<button type="button" class="button button--small button--danger" data-claim-action="unlink" data-claim-id={ intToStr(row.ClaimID) } data-claim-name={ row.Name }>Unlink owner</button>
 	}
 }
 
@@ -107,6 +133,32 @@ templ copyRow(label, value string) {
 			<code>{ value }</code>
 			<button type="button" class="button button--small" aria-label={ "Copy " + label } onclick={ copyToClipboardJS(value) }>Copy</button>
 		</div>
+	</div>
+}
+
+// connectionControls holds the filter pills and offline toggle above a
+// connection list. Admins also get search and a "Needs attention" filter.
+// site.js applies the filters.
+templ connectionControls(admin bool) {
+	<div class="list-controls">
+		if admin {
+			<input type="search" id="conn-search" class="input-field search-field" placeholder="Search name, owner, node ID or address" aria-label="Search connections"/>
+		}
+		<div class="pills" role="group" aria-label="Filter connections">
+			<button type="button" class="pill" data-conn-filter="all" aria-pressed="true">All</button>
+			<button type="button" class="pill" data-conn-filter="mc" aria-pressed="false">MeshCore</button>
+			<button type="button" class="pill" data-conn-filter="mt" aria-pressed="false">Meshtastic</button>
+			<button type="button" class="pill" data-conn-filter="bridge" aria-pressed="false">Bridges</button>
+			<button type="button" class="pill" data-conn-filter="other" aria-pressed="false">Other</button>
+			if admin {
+				<button type="button" class="pill pill--warn" data-conn-filter="attention" aria-pressed="false">Needs attention</button>
+			}
+		</div>
+		<label class="toggle-label text-sm">
+			Hide offline
+			<input type="checkbox" id="filter-connected" name="filter-connected" class="toggle-checkbox" checked/>
+			<span class="toggle-switch"></span>
+		</label>
 	</div>
 }
 
@@ -149,21 +201,8 @@ templ ConnectionsPage(data MyNodesPageData) {
 
 	<div class="connections-layout">
 		<div class="connections-main">
-			<div class="list-controls">
-			<div class="pills" role="group" aria-label="Filter connections">
-				<button type="button" class="pill" data-conn-filter="all" aria-pressed="true">All</button>
-				<button type="button" class="pill" data-conn-filter="mc" aria-pressed="false">MeshCore</button>
-				<button type="button" class="pill" data-conn-filter="mt" aria-pressed="false">Meshtastic</button>
-				<button type="button" class="pill" data-conn-filter="bridge" aria-pressed="false">Bridges</button>
-				<button type="button" class="pill" data-conn-filter="other" aria-pressed="false">Other</button>
-			</div>
-			<label class="toggle-label text-sm">
-				Hide offline
-				<input type="checkbox" id="filter-connected" name="filter-connected" class="toggle-checkbox" checked/>
-				<span class="toggle-switch"></span>
-			</label>
-			</div>
-			@ConnectionList(BuildConnectionRows(data.Nodes, data.MeshCoreClients, data.Observers, data.OtherClients, data.Bridges))
+			@connectionControls(false)
+			@ConnectionList(BuildConnectionRows(data.Nodes, data.MeshCoreClients, data.Observers, data.OtherClients, data.Bridges), false)
 		</div>
 
 		<aside class="connections-aside">

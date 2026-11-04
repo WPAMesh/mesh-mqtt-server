@@ -1,7 +1,8 @@
 /**
- * Bridge credentials: the user's Bridges section on My Nodes and the admin
- * Bridges page. Rows are built with DOM APIs and actions use data attributes,
- * so user-supplied names and notes never end up in HTML or inline JS.
+ * Broker bridges: the request and credentials dialogs on My connections, and
+ * the admin Bridge requests page (bridges plus observer claims). Rows are built
+ * with DOM APIs and actions use data attributes, so user-supplied names and
+ * notes never end up in HTML or inline JS.
  */
 (function () {
   const kinds = window.bridgeKinds || [];
@@ -23,50 +24,47 @@
     return el('td', { 'data-label': label }, children);
   }
 
-  function kindBadges(bridge, field) {
-    const badges = kinds
-      .filter(([key]) => bridge[field + '_' + key])
-      .map(([, label]) => el('span', { className: 'badge bridge-badge', text: label }));
-    return badges.length ? badges : [el('em', { className: 'text-tertiary', text: 'None' })];
+  function isApproved(bridge) {
+    return kinds.some(([key]) => bridge['allow_' + key]);
   }
 
-  function statusBadge(bridge) {
-    const approved = kinds.some(([key]) => bridge['allow_' + key]);
-    return approved
-      ? el('span', { className: 'badge bridge-badge-approved', text: 'Approved' })
-      : el('span', { className: 'badge bridge-badge-pending', text: 'Pending approval' });
+  function requestedTags(bridge) {
+    const tags = kinds
+      .filter(([key]) => bridge['request_' + key])
+      .map(([, label]) => el('span', { className: 'tag', text: label }));
+    return tags.length ? [el('div', { className: 'tags' }, tags)] : [el('span', { className: 'text-tertiary', text: 'None' })];
   }
 
-  function connectionsText(bridge) {
-    if (!bridge.connections) return 'Offline';
+  // Status always has a text label, so tone color is never the only cue.
+  function statusLine(tone, icon, text) {
+    return el('span', { className: 'tone-' + tone }, [el('span', { 'aria-hidden': 'true', text: icon + ' ' }), text]);
+  }
+
+  function bridgeStatus(bridge) {
+    if (!isApproved(bridge)) return statusLine('warn', '▲', 'Awaiting review');
+    if (!bridge.connections) return statusLine('off', '○', 'Approved · not connected');
     let text = bridge.connections + (bridge.connections === 1 ? ' session' : ' sessions');
-    if (bridge.origins) text += ', ' + bridge.origins + ' forwarded sources';
-    return text;
+    if (bridge.origins) text += ' · ' + bridge.origins + ' sources';
+    return statusLine('ok', '●', text);
   }
 
-  function actionButton(action, bridge, label, extraClass) {
-    return el('button', {
-      className: 'btn btn-sm ' + (extraClass || ''),
-      'data-bridge-action': action,
-      'data-bridge-id': String(bridge.id),
-      'data-bridge-name': bridge.name,
-      text: label,
-    });
+  function button(label, variant, data) {
+    const attrs = { type: 'button', className: 'button button--small' + (variant ? ' button--' + variant : ''), text: label };
+    for (const [key, value] of Object.entries(data)) attrs['data-' + key] = String(value);
+    return el('button', attrs);
+  }
+
+  function bridgeButton(action, bridge, label, variant) {
+    return button(label, variant, { 'bridge-action': action, 'bridge-id': bridge.id, 'bridge-name': bridge.name });
   }
 
   function renderRows(tbody, rows, colspan, emptyText) {
     tbody.replaceChildren();
     if (rows.length === 0) {
-      tbody.append(el('tr', {}, [el('td', { colspan: String(colspan), className: 'text-tertiary', text: emptyText })]));
+      tbody.append(el('tr', {}, [el('td', { colspan: String(colspan), className: 'dtable__empty', text: emptyText })]));
       return;
     }
     tbody.append(...rows);
-  }
-
-  async function fetchBridges(allUsers) {
-    const response = await fetch('/api/bridges' + (allUsers ? '?all_users=true' : ''));
-    if (!response.ok) throw new Error(await response.text());
-    return (await response.json()).bridges;
   }
 
   async function request(method, url, body) {
@@ -79,34 +77,11 @@
     return response.json();
   }
 
-  // ---- My connections: the user's own bridges ----
+  // ---- My connections: request, credentials, reset ----
 
   // The user's bridges are rendered into the connections list by the server.
   function myBridgesChanged() {
     if (window.refreshConnections) window.refreshConnections();
-    loadMyBridges();
-  }
-
-  async function loadMyBridges() {
-    const tbody = document.getElementById('my-bridges-tbody');
-    if (!tbody) return;
-    try {
-      const bridges = await fetchBridges(false);
-      renderRows(tbody, bridges.map(b => el('tr', {}, [
-        cell('Name', [b.name]),
-        cell('Username', [el('code', { text: b.username })]),
-        cell('Requested', kindBadges(b, 'request')),
-        cell('Status', [statusBadge(b)]),
-        cell('Connections', [connectionsText(b)]),
-        cell('Actions', [
-          actionButton('reset-password', b, 'New Password', 'btn-primary'),
-          actionButton('delete', b, 'Delete', 'btn-danger'),
-        ]),
-      ])), 6, 'No bridges yet');
-    } catch (error) {
-      console.error('Error loading bridges:', error);
-      renderRows(tbody, [], 6, 'Error loading bridges');
-    }
   }
 
   function showCredentials(username, password) {
@@ -154,50 +129,78 @@
     }
   }
 
-  // ---- Admin: review and grant ----
+  // ---- Admin: Bridge requests page ----
 
-  function grantToggles(bridge) {
-    return kinds.map(([key, label]) => {
-      const input = el('input', { type: 'checkbox', className: 'toggle-checkbox', 'data-grant': key });
-      input.checked = !!bridge['allow_' + key];
-      return el('label', { className: 'toggle-label text-sm bridge-kind-toggle' }, [
-        input, el('span', { className: 'toggle-switch' }), label,
-      ]);
-    });
+  const counts = { pendingBridges: 0, claims: 0 };
+
+  function updateSummary() {
+    const summary = document.getElementById('bridges-summary');
+    if (!summary) return;
+    const parts = [];
+    if (counts.pendingBridges) parts.push(counts.pendingBridges + (counts.pendingBridges === 1 ? ' bridge' : ' bridges') + ' awaiting review');
+    if (counts.claims) parts.push(counts.claims + (counts.claims === 1 ? ' observer claim' : ' observer claims') + ' awaiting review');
+    summary.textContent = parts.length ? parts.join(' · ') : 'Nothing waiting for review';
+    summary.className = 'page-head__summary' + (parts.length ? ' tone-warn' : '');
   }
 
-  function adminStatus(bridge) {
-    const parts = [statusBadge(bridge), el('div', { className: 'text-sm', text: connectionsText(bridge) })];
+  function grantToggles(bridge) {
+    return [el('div', { className: 'grant-toggles' }, kinds.map(([key, label]) => {
+      const input = el('input', { type: 'checkbox', className: 'toggle-checkbox', 'data-grant': key });
+      input.checked = !!bridge['allow_' + key];
+      return el('label', { className: 'toggle-label text-sm' }, [input, el('span', { className: 'toggle-switch' }), label]);
+    }))];
+  }
+
+  function bridgeStatusCell(bridge) {
+    const parts = [bridgeStatus(bridge)];
     if (bridge.reviewed_by) {
-      parts.push(el('div', { className: 'text-sm text-tertiary', text: 'Reviewed by ' + bridge.reviewed_by + ' ' + (bridge.reviewed_at || '') }));
+      parts.push(el('span', { className: 'dtable__sub', text: 'Reviewed by ' + bridge.reviewed_by + (bridge.reviewed_at ? ', ' + bridge.reviewed_at : '') }));
     }
     return parts;
+  }
+
+  // All connections links to a bridge as /bridges#bridge-<id>. The rows load
+  // after the browser has already looked for the anchor, so scroll and
+  // highlight by hand.
+  function revealLinkedBridge() {
+    const row = location.hash.startsWith('#bridge-') && document.getElementById(location.hash.slice(1));
+    if (!row) return;
+    row.classList.add('is-linked');
+    row.scrollIntoView({ block: 'center' });
   }
 
   async function loadAllBridges() {
     const tbody = document.getElementById('admin-bridges-tbody');
     if (!tbody) return;
     try {
-      const bridges = await fetchBridges(true);
-      renderRows(tbody, bridges.map(b => el('tr', { 'data-bridge-row': String(b.id) }, [
-        cell('Name', [
-          el('div', { text: b.name }),
-          b.notes ? el('div', { className: 'text-sm text-tertiary bridge-notes', text: b.notes }) : null,
+      const response = await fetch('/api/bridges?all_users=true');
+      if (!response.ok) throw new Error(await response.text());
+      const bridges = (await response.json()).bridges;
+      // Requests waiting for review first, otherwise oldest first as listed.
+      bridges.sort((a, b) => isApproved(a) - isApproved(b));
+      counts.pendingBridges = bridges.filter(b => !isApproved(b)).length;
+
+      renderRows(tbody, bridges.map(b => el('tr', { id: 'bridge-' + b.id, 'data-bridge-row': String(b.id) }, [
+        cell('Bridge', [
+          el('span', { className: 'dtable__name', text: b.name }),
+          el('span', { className: 'dtable__ident', text: b.username }),
+          b.notes ? el('span', { className: 'dtable__sub dtable__notes', text: b.notes }) : null,
         ]),
-        cell('Owner', [b.owner || '']),
-        cell('Username', [el('code', { text: b.username })]),
-        cell('Requested', kindBadges(b, 'request')),
+        cell('Owner', [b.owner || '—']),
+        cell('Requested', requestedTags(b)),
         cell('Granted', grantToggles(b)),
-        cell('Status', adminStatus(b)),
-        cell('Actions', [
-          actionButton('save-grants', b, 'Save', 'btn-primary'),
-          actionButton('delete', b, 'Delete', 'btn-danger'),
+        cell('Status', bridgeStatusCell(b)),
+        el('td', { className: 'dtable__actions' }, [
+          bridgeButton('save-grants', b, 'Save', 'gold'),
+          bridgeButton('delete', b, 'Delete', 'danger'),
         ]),
-      ])), 7, 'No bridges');
+      ])), 6, 'No bridges yet');
+      revealLinkedBridge();
     } catch (error) {
       console.error('Error loading bridges:', error);
-      renderRows(tbody, [], 7, 'Error loading bridges');
+      renderRows(tbody, [], 6, 'Error loading bridges');
     }
+    updateSummary();
   }
 
   async function saveGrants(id, name) {
@@ -213,8 +216,6 @@
     }
   }
 
-  // ---- Admin: observer claims ----
-
   async function loadObserverClaims() {
     const tbody = document.getElementById('admin-claims-tbody');
     if (!tbody) return;
@@ -222,33 +223,38 @@
       const response = await fetch('/api/observer-claims');
       if (!response.ok) throw new Error(await response.text());
       const claims = (await response.json()).claims;
+      counts.claims = claims.length;
+
       renderRows(tbody, claims.map(c => {
-        const approve = el('button', {
-          className: 'btn btn-sm btn-primary', 'data-claim-admin': 'confirm', 'data-claim-id': String(c.id), text: 'Approve',
-        });
+        const approve = button('Approve', 'gold', { 'claim-admin': 'confirm', 'claim-id': c.id });
         if (c.linked_to) approve.disabled = true;
+        const sameIP = c.observer_ips.includes(c.claim_ip);
         return el('tr', {}, [
           cell('Observer', [
-            el('div', { text: c.observer_name || 'Unnamed observer' }),
-            el('code', { className: 'text-sm', text: c.pub_key }),
-            c.linked_to ? el('div', { className: 'text-sm text-tertiary', text: 'Already linked to ' + c.linked_to }) : null,
+            el('span', { className: 'dtable__name', text: c.observer_name || 'Unnamed observer' }),
+            el('span', { className: 'dtable__ident', text: c.pub_key }),
+            c.linked_to ? el('span', { className: 'dtable__sub tone-warn', text: 'Already linked to ' + c.linked_to }) : null,
           ]),
-          cell('Claimed by', [c.owner]),
+          cell('Claimed by', [
+            el('span', { text: c.owner }),
+            el('span', { className: 'dtable__sub', text: c.created }),
+          ]),
           cell('Claimed from', [el('code', { text: c.claim_ip || 'unknown' })]),
           cell('Observer IPs', c.observer_ips.length
             ? c.observer_ips.map(ip => el('div', {}, [el('code', { text: ip })]))
-            : [el('em', { className: 'text-tertiary', text: 'Not connected' })]),
-          cell('Claimed', [c.created]),
-          cell('Actions', [
+              .concat(sameIP ? [el('span', { className: 'dtable__sub tone-ok', text: 'Matches the claim' })] : [])
+            : [el('span', { className: 'text-tertiary', text: 'Not connected' })]),
+          el('td', { className: 'dtable__actions' }, [
             approve,
-            el('button', { className: 'btn btn-sm btn-danger', 'data-claim-admin': 'reject', 'data-claim-id': String(c.id), text: 'Reject' }),
+            button('Reject', 'danger', { 'claim-admin': 'reject', 'claim-id': c.id }),
           ]),
         ]);
-      }), 6, 'No pending claims');
+      }), 5, 'No observer claims waiting');
     } catch (error) {
       console.error('Error loading observer claims:', error);
-      renderRows(tbody, [], 6, 'Error loading observer claims');
+      renderRows(tbody, [], 5, 'Error loading observer claims');
     }
+    updateSummary();
   }
 
   async function reviewClaim(action, id) {
@@ -310,7 +316,6 @@
   });
 
   document.addEventListener('DOMContentLoaded', function () {
-    loadMyBridges();
     loadAllBridges();
     loadObserverClaims();
   });

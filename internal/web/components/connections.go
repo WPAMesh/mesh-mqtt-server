@@ -29,6 +29,7 @@ type BridgeRowData struct {
 	Approved    bool
 	Connections int
 	Origins     int
+	Owner       string // admin view only
 }
 
 // ConnFact is one label/value pair in a connection's detail panel.
@@ -72,9 +73,18 @@ type ConnectionRow struct {
 	// Online is only set on claimed observers, where a pending claim hides
 	// the address. The setup flow reads it.
 	Online bool
+
+	// Admin rows come from the All connections page. They show an owner and
+	// get admin actions instead of the owner's.
+	Admin  bool
+	Owner  string
+	NodeID string // Meshtastic node ID, for blocking
 }
 
 func (r ConnectionRow) HasActions() bool {
+	if r.Admin {
+		return r.NodeID != "" || r.BridgeID != 0 || r.ClaimID != 0
+	}
 	return r.IsMeshtastic || r.BridgeID != 0 || r.ClaimID != 0
 }
 
@@ -119,6 +129,8 @@ func meshtasticRow(n NodeData) ConnectionRow {
 		TypeLabel:    "Meshtastic gateway",
 		Address:      orDash(n.Address),
 		IsMeshtastic: true,
+		Owner:        n.UserDisplay,
+		NodeID:       n.NodeID,
 	}
 	ident := []string{}
 	if s := getShortName(n); s != "" && s != row.Name {
@@ -173,6 +185,7 @@ func meshCoreClientRow(c MeshCoreClientData) ConnectionRow {
 		Ident:     c.ClientID,
 		TypeLabel: "MeshCore bridge",
 		Address:   orDash(c.Address),
+		Owner:     c.UserDisplay,
 	}
 	if c.NodeType != "" {
 		row.TypeLabel = "MeshCore bridge · " + strings.ToLower(c.NodeType)
@@ -216,6 +229,7 @@ func observerRow(o ObserverClientData) ConnectionRow {
 		Address:   orDash(o.Address),
 		ClaimID:   o.ClaimID,
 		Online:    o.ClaimID != 0 && o.IsConnected,
+		Owner:     o.UserDisplay,
 	}
 	if row.Name == "" {
 		row.Name = "Unnamed observer"
@@ -262,6 +276,7 @@ func bridgeRow(b BridgeRowData) ConnectionRow {
 		TypeLabel: "Broker bridge",
 		Address:   "—",
 		BridgeID:  b.ID,
+		Owner:     b.Owner,
 	}
 	switch {
 	case !b.Approved:
@@ -294,6 +309,7 @@ func otherClientRow(c OtherClientData) ConnectionRow {
 		Status:    "Connected",
 		Tone:      ToneOK,
 		Address:   orDash(c.Address),
+		Owner:     c.UserDisplay,
 		Note:      "Logged in with your credentials but not publishing mesh traffic. This is usually a map, dashboard or script reading the feed.",
 		Facts:     []ConnFact{{Label: "Client ID", Value: c.ClientID, Mono: true}},
 	}
@@ -326,6 +342,23 @@ func BuildConnectionRows(nodes []NodeData, mc []MeshCoreClientData, observers []
 	}
 	for _, c := range other {
 		rows = append(rows, otherClientRow(c))
+	}
+	return rows
+}
+
+// BuildAdminConnectionRows is BuildConnectionRows for the admin All
+// connections page: every user's connections, with owners and admin actions.
+func BuildAdminConnectionRows(nodes []NodeData, mc []MeshCoreClientData, observers []ObserverClientData, other []OtherClientData, bridges []BridgeRowData) []ConnectionRow {
+	rows := BuildConnectionRows(nodes, mc, observers, other, bridges)
+	for i := range rows {
+		r := &rows[i]
+		r.Admin = true
+		switch {
+		case r.Kind == ConnKindOther:
+			r.Note = "Not publishing mesh traffic. Usually a map, dashboard or script reading the feed."
+		case r.Kind == ConnKindBridge && r.Tone == ToneWarn:
+			r.Note = "Waiting for an admin to approve it on Bridge requests."
+		}
 	}
 	return rows
 }

@@ -265,6 +265,7 @@ func (wr *WebRouter) allNodes(w http.ResponseWriter, r *http.Request) {
 		MeshCoreClients:  meshcoreClients,
 		Observers:        observers,
 		OtherClients:     otherClients,
+		Bridges:          wr.getAllBridgeRows(),
 		IsSuperuser:      user.IsSuperuser,
 		IsAdmin:          user.IsAdminOrAbove(),
 		ForwardingStatus: forwardingStatus,

@@ -1,13 +1,6 @@
 /**
- * Debounce functions for better performance
- * (c) 2018 Chris Ferdinandi, MIT License, https://gomakethings.com
- * @param  {Function} fn The function to debounce
- * https://gomakethings.com/debouncing-your-javascript-events/
- */
-var debounce=function(a){var e;return function(){var n=this,i=arguments;e&&window.cancelAnimationFrame(e),e=window.requestAnimationFrame(function(){a.apply(n,i)})}};
-
-/**
- * SSE Manager - Vanilla JavaScript replacement for htmx SSE
+ * Live connection lists (My connections and the admin All connections page)
+ * over SSE, plus the shell's mobile nav.
  */
 class NodeSSEManager {
   constructor() {
@@ -24,7 +17,6 @@ class NodeSSEManager {
 
     const params = new URLSearchParams();
     if (filters.connectedOnly) params.append('filter-connected', 'on');
-    if (filters.gatewayOnly) params.append('filter-gateway', 'on');
     if (this.isAdmin) params.append('all_users', 'true');
 
     const url = '/api/nodes-sse' + (params.toString() ? '?' + params.toString() : '');
@@ -32,20 +24,6 @@ class NodeSSEManager {
     try {
       this.eventSource = new EventSource(url);
       this.reconnectDelay = 5000; // Reset delay on successful connection attempt
-
-      this.eventSource.addEventListener('nodes-update', (e) => {
-        console.log('SSE nodes-update received, data length:', e.data.length);
-        const target = document.getElementById('node-grid') || document.getElementById('nodes-tbody');
-        if (target) {
-          // Preserve expanded state before updating
-          const expandedIds = getExpandedNodeIds();
-
-          target.innerHTML = e.data;
-
-          // Restore expanded state after updating
-          restoreExpandedState(expandedIds);
-        }
-      });
 
       this.eventSource.addEventListener('connections-update', (e) => {
         const target = document.getElementById('connection-list');
@@ -60,41 +38,7 @@ class NodeSSEManager {
         document.dispatchEvent(new CustomEvent('connections-updated'));
       });
 
-      this.eventSource.addEventListener('validation-errors-update', (e) => {
-        console.log('SSE validation-errors-update received');
-        try {
-          const errors = JSON.parse(e.data);
-          nodeValidationErrors = errors;
-        } catch (err) {
-          console.error('Failed to parse validation errors:', err);
-        }
-      });
-
-      this.eventSource.addEventListener('meshcore-clients-update', (e) => {
-        console.log('SSE meshcore-clients-update received, data length:', e.data.length);
-        const target = document.getElementById('meshcore-clients-tbody');
-        if (target) {
-          target.innerHTML = e.data;
-        }
-      });
-
-      this.eventSource.addEventListener('observers-update', (e) => {
-        console.log('SSE observers-update received, data length:', e.data.length);
-        const target = document.getElementById('observers-tbody');
-        if (target) {
-          target.innerHTML = e.data;
-        }
-      });
-
-      this.eventSource.addEventListener('other-clients-update', (e) => {
-        console.log('SSE other-clients-update received, data length:', e.data.length);
-        const target = document.getElementById('other-clients-tbody');
-        if (target) {
-          target.innerHTML = e.data;
-        }
-      });
-
-      this.eventSource.onerror = (e) => {
+      this.eventSource.onerror = () => {
         console.warn('SSE connection error, will reconnect...');
         this.eventSource.close();
         // Exponential backoff for reconnection
@@ -103,7 +47,6 @@ class NodeSSEManager {
       };
 
       this.eventSource.onopen = () => {
-        console.log('SSE connection established');
         this.reconnectDelay = 5000; // Reset on successful connection
       };
     } catch (error) {
@@ -119,80 +62,60 @@ class NodeSSEManager {
   }
 }
 
-// Global SSE manager instance
 let sseManager = null;
 
+function currentSSEFilters() {
+  const connected = document.getElementById('filter-connected');
+  return { connectedOnly: connected ? connected.checked : false };
+}
+
 function initSSE() {
-  // Only initialize if we have SSE targets on the page
-  const hasNodeGrid = document.getElementById('node-grid') !== null;
-  const hasNodesTable = document.getElementById('nodes-tbody') !== null;
-  const hasConnectionList = document.getElementById('connection-list') !== null;
-
-  if (!hasNodeGrid && !hasNodesTable && !hasConnectionList) {
-    return; // No SSE targets on this page
-  }
-
+  if (!document.getElementById('connection-list')) return;
   sseManager = new NodeSSEManager();
   sseManager.isAdmin = typeof window.isAdmin !== 'undefined' && window.isAdmin;
-
-  // Get initial filter state
-  const connectedCheckbox = document.getElementById('filter-connected');
-  const gatewayCheckbox = document.getElementById('filter-gateway');
-
-  const filters = {
-    connectedOnly: connectedCheckbox ?
-      (connectedCheckbox.type === 'hidden' ? connectedCheckbox.value === 'on' : connectedCheckbox.checked) :
-      false,
-    gatewayOnly: gatewayCheckbox?.checked || false
-  };
-
-  sseManager.connect(filters);
+  sseManager.connect(currentSSEFilters());
 }
 
 function reconnectSSEWithCurrentFilters() {
-  if (!sseManager) return;
-
-  const connectedCheckbox = document.getElementById('filter-connected');
-  const gatewayCheckbox = document.getElementById('filter-gateway');
-
-  const filters = {
-    connectedOnly: connectedCheckbox ?
-      (connectedCheckbox.type === 'hidden' ? connectedCheckbox.value === 'on' : connectedCheckbox.checked) :
-      false,
-    gatewayOnly: gatewayCheckbox?.checked || false
-  };
-
-  sseManager.connect(filters);
+  if (sseManager) sseManager.connect(currentSSEFilters());
 }
 
 /**
- * My connections: filter pills, counts and summary
+ * Connection list filters: pills, search (admin), counts and summary
  */
 let connectionFilter = 'all';
+
+function rowMatchesKind(row, kind) {
+  if (kind === 'all') return true;
+  if (kind === 'attention') return row.dataset.tone === 'warn';
+  return row.dataset.kind === kind;
+}
 
 function applyConnectionFilter() {
   const list = document.getElementById('connection-list');
   if (!list) return;
-  const rows = [...list.querySelectorAll('details.conn')];
+  const all = [...list.querySelectorAll('details.conn')];
 
-  rows.forEach(row => {
-    row.hidden = connectionFilter !== 'all' && row.dataset.kind !== connectionFilter;
+  const search = document.getElementById('conn-search');
+  const q = search ? search.value.trim().toLowerCase() : '';
+  const rows = q ? all.filter(r => r.querySelector('summary').textContent.toLowerCase().includes(q)) : all;
+
+  all.forEach(row => {
+    row.hidden = !rows.includes(row) || !rowMatchesKind(row, connectionFilter);
   });
 
-  // Pill counts
+  // Pill counts follow the search, so they always add up to what's listed.
   document.querySelectorAll('[data-conn-filter]').forEach(pill => {
-    const kind = pill.dataset.connFilter;
-    const n = kind === 'all' ? rows.length : rows.filter(r => r.dataset.kind === kind).length;
+    const n = rows.filter(r => rowMatchesKind(r, pill.dataset.connFilter)).length;
     if (!pill.dataset.label) pill.dataset.label = pill.textContent.trim();
     pill.textContent = pill.dataset.label + ' · ' + n;
   });
 
-  // Summary line under the heading
   const summary = document.getElementById('conn-summary');
   if (summary) {
-    const ok = rows.filter(r => r.dataset.tone === 'ok').length;
-    const warn = rows.filter(r => r.dataset.tone === 'warn').length;
-    const parts = [rows.length + (rows.length === 1 ? ' connection' : ' connections')];
+    const ok = all.filter(r => r.dataset.tone === 'ok').length;
+    const warn = all.filter(r => r.dataset.tone === 'warn').length;
+    const parts = [all.length + (all.length === 1 ? ' connection' : ' connections')];
     if (ok) parts.push('<span class="tone-ok">' + ok + ' working</span>');
     if (warn) parts.push('<span class="tone-warn">' + warn + (warn === 1 ? ' needs' : ' need') + ' attention</span>');
     summary.innerHTML = parts.join(' · ');
@@ -209,22 +132,17 @@ function initConnectionFilters() {
       applyConnectionFilter();
     });
   });
+  document.getElementById('conn-search')?.addEventListener('input', applyConnectionFilter);
+  document.getElementById('filter-connected')?.addEventListener('change', reconnectSSEWithCurrentFilters);
   applyConnectionFilter();
 }
 
-// Called by bridges.js after a bridge is created, reset or deleted. Reconnecting
-// makes the server send a fresh list straight away.
+// Called after changes the server doesn't announce over SSE (bridges, claims).
+// Reconnecting makes the server send a fresh list straight away.
 window.refreshConnections = function () {
   reconnectSSEWithCurrentFilters();
 };
 
-/**
- * Main code section
- */
-
-/**
- * Mobile navigation toggle
- */
 function toggleMobileNav() {
   const nav = document.getElementById('site-nav');
   const toggle = document.querySelector('.nav-toggle');
@@ -234,449 +152,12 @@ function toggleMobileNav() {
 }
 
 function copyToClipboard(text) {
-  navigator.clipboard.writeText(text).then(function() {
-    // Could add a toast notification here
-    console.log('Copied to clipboard:', text);
-  }).catch(function(err) {
+  navigator.clipboard.writeText(text).catch(function (err) {
     console.error('Failed to copy:', err);
   });
 }
 
-/**
- * Validation errors modal functions
- */
-function showValidationErrors(element) {
-  const nodeId = element.getAttribute('data-node-id');
-  const nodeName = element.getAttribute('data-node-name');
-  const isValid = element.getAttribute('data-is-valid') === 'true';
-
-  // Get validation errors from stored data
-  const errors = nodeValidationErrors[nodeId] || [];
-
-  const modal = document.getElementById('validation-modal');
-  const title = document.getElementById('validation-modal-title');
-  const body = document.getElementById('validation-modal-body');
-
-  if (!modal || !title || !body) {
-    console.error('Validation modal elements not found');
-    return;
-  }
-
-  // Update modal title
-  title.textContent = `Gateway Validation - ${nodeName || nodeId}`;
-
-  // Populate errors
-  if (isValid || errors.length === 0) {
-    body.innerHTML = '<p class="validation-success"><i class="fas fa-check-circle"></i> No validation errors - this node is a valid gateway!</p>';
-  } else {
-    body.innerHTML = '<ul class="validation-errors-list">' +
-      errors.map(error => `<li><i class="fas fa-exclamation-circle"></i> ${error}</li>`).join('') +
-      '</ul>';
-  }
-
-  // Show modal
-  modal.classList.add('opened');
-}
-
-function closeValidationModal() {
-  const modal = document.getElementById('validation-modal');
-  if (modal) {
-    modal.classList.remove('opened');
-  }
-}
-
-/**
- * Node table management
- */
-
-let autoRefreshTimeout = null;
-let isLoadingNodes = false;
-let nodeValidationErrors = {}; // Store validation errors by node ID
-
-/**
- * Toggle expanded state for node rows (mobile view)
- * @param {HTMLElement} row - The row element to toggle
- */
-function toggleNodeRow(row) {
-  // Only toggle on mobile viewport
-  if (window.innerWidth > 768) return;
-
-  // Toggle expanded class on the row
-  row.classList.toggle('expanded');
-}
-
-/**
- * Get IDs of currently expanded node rows
- * @returns {string[]} Array of node IDs that are expanded
- */
-function getExpandedNodeIds() {
-  const expanded = document.querySelectorAll('.node-row.expanded');
-  return Array.from(expanded).map(row => row.dataset.nodeId).filter(Boolean);
-}
-
-/**
- * Restore expanded state for node rows after SSE update
- * @param {string[]} nodeIds - Array of node IDs to expand
- */
-function restoreExpandedState(nodeIds) {
-  if (!nodeIds || nodeIds.length === 0) return;
-
-  nodeIds.forEach(id => {
-    const row = document.querySelector(`.node-row[data-node-id="${id}"]`);
-    if (row) {
-      row.classList.add('expanded');
-    }
-  });
-}
-
-function getFilters() {
-  const connectedCheckbox = document.getElementById('filter-connected');
-  // For hidden inputs, check the 'checked' attribute exists, otherwise use .checked
-  const connectedOnly = connectedCheckbox ?
-    (connectedCheckbox.type === 'hidden' ? connectedCheckbox.hasAttribute('checked') : connectedCheckbox.checked) :
-    false;
-  const gatewayOnly = document.getElementById('filter-gateway')?.checked || false;
-
-  return { connectedOnly, gatewayOnly };
-}
-
-async function loadNodes(isAdmin = false) {
-  // Prevent concurrent requests
-  if (isLoadingNodes) {
-    return;
-  }
-
-  isLoadingNodes = true;
-
-  try {
-    const filters = getFilters();
-    const params = new URLSearchParams();
-
-    if (filters.connectedOnly) params.append('connected_only', 'true');
-    if (filters.gatewayOnly) params.append('valid_gateway_only', 'true');
-    if (isAdmin) params.append('all_users', 'true');
-
-    const response = await fetch(`/api/nodes?${params.toString()}`);
-
-    if (!response.ok) {
-      throw new Error('Failed to fetch nodes');
-    }
-
-    const data = await response.json();
-
-    // Check if we have a table or grid layout
-    const hasTable = document.getElementById('nodes-tbody') !== null;
-    const hasGrid = document.getElementById('node-grid') !== null;
-
-    if (hasTable) {
-      renderNodesTable(data.nodes, isAdmin);
-    } else if (hasGrid) {
-      renderNodeCards(data.nodes);
-    }
-
-    renderMeshCoreClientsTable(data.meshcore_clients, isAdmin);
-    renderOtherClientsTable(data.other_clients, isAdmin);
-
-  } catch (error) {
-    console.error('Error loading nodes:', error);
-
-    // Handle error display for grid or table
-    const grid = document.getElementById('node-grid');
-    const tbody = document.getElementById('nodes-tbody');
-
-    if (grid) {
-      grid.innerHTML = '<div class="error-message">Error loading nodes</div>';
-    } else if (tbody) {
-      tbody.innerHTML = '<tr><td colspan="' + (isAdmin ? '8' : '7') + '" class="error-message">Error loading Meshtastic nodes</td></tr>';
-    }
-
-    const meshcoreTbody = document.getElementById('meshcore-clients-tbody');
-    if (meshcoreTbody) {
-      meshcoreTbody.innerHTML = '<tr><td colspan="' + (isAdmin ? '3' : '2') + '" class="error-message">Error loading MeshCore nodes</td></tr>';
-    }
-
-    const otherTbody = document.getElementById('other-clients-tbody');
-    if (otherTbody) {
-      otherTbody.innerHTML = '<tr><td colspan="' + (isAdmin ? '3' : '2') + '" class="error-message">Error loading clients</td></tr>';
-    }
-  } finally {
-    isLoadingNodes = false;
-
-    // Schedule next refresh if auto-refresh is enabled (admin only)
-    if (isAdmin) {
-      const autoRefresh = document.getElementById('auto-refresh')?.checked || false;
-      if (autoRefresh) {
-        scheduleNextRefresh(isAdmin);
-      }
-    }
-  }
-}
-
-function scheduleNextRefresh(isAdmin) {
-  // Clear any existing timeout
-  if (autoRefreshTimeout) {
-    clearTimeout(autoRefreshTimeout);
-  }
-
-  // Schedule next refresh in 15 seconds
-  autoRefreshTimeout = setTimeout(() => {
-    loadNodes(isAdmin);
-  }, 15000);
-}
-
-function renderNodeCards(nodes) {
-  const grid = document.getElementById('node-grid');
-
-  if (!grid) {
-    console.error('Node grid element not found');
-    return;
-  }
-
-  if (!nodes || nodes.length === 0) {
-    grid.innerHTML = '<div class="no-nodes-message"><i>No nodes found</i></div>';
-    return;
-  }
-
-  // Store validation errors for later access
-  nodeValidationErrors = {};
-  nodes.forEach(node => {
-    if (node.node_id && node.validation_errors) {
-      nodeValidationErrors[node.node_id] = node.validation_errors;
-    }
-  });
-
-  // Generate node cards HTML
-  grid.innerHTML = nodes.map(node => {
-    const nodeColor = node.node_color || '#808080'; // Default gray
-    const shortName = node.short_name || '?';
-    const longName = node.long_name || 'unknown';
-    const nodeId = node.node_id || 'n/a';
-    const nodeRole = node.node_role || 'n/a';
-    const rootTopic = node.root_topic || '';
-    const address = node.address || '';
-    const ipAddress = address ? address.split(':')[0] : 'disconnected';
-    const isDownlink = node.is_downlink || false;
-    const isValidGateway = node.is_valid_gateway || false;
-    const proxyType = node.proxy_type || '';
-
-    // Proxy icon
-    let proxyIcon = '';
-    if (proxyType === 'Android') {
-      proxyIcon = '<i class="fab fa-android" style="font-size: 1.25em; margin-left: 0.5rem;" title="Android Proxy"></i>';
-    } else if (proxyType === 'Apple') {
-      proxyIcon = '<i class="fab fa-apple" style="font-size: 1.25em; margin-left: 0.5rem;" title="iOS Proxy"></i>';
-    }
-
-    return `
-      <div class="node-card mg-border mg-rounded1" style="--node-color: ${nodeColor}; --node-color-bg: ${nodeColor}26);">
-        <!-- Header -->
-        <div class="node-header">
-          <div class="node-header-left">
-            <span class="node-badge">${shortName}</span>
-            <span class="node-name">${longName}</span>
-          </div>
-          <div class="mg-row mg-items-center">
-            ${proxyIcon}
-          </div>
-        </div>
-
-        <!-- Root topic -->
-        <div class="node-topic">
-          Topic: <code>${rootTopic}</code>
-        </div>
-
-        <!-- Downlink + Gateway Status -->
-        <div class="node-status-row">
-          <div class="status-badge ${isDownlink ? 'status-badge-success' : 'status-badge-error'}">
-            <i class="fas ${isDownlink ? 'fa-check-circle' : 'fa-times-circle'}"></i>
-            <span>Downlink</span>
-          </div>
-          <div class="status-badge status-badge-clickable ${isValidGateway ? 'status-badge-success' : 'status-badge-error'}"
-               data-node-id="${nodeId}"
-               data-node-name="${longName}"
-               data-is-valid="${isValidGateway}"
-               onclick="showValidationErrors(this)"
-               title="${!isValidGateway ? 'Click to see validation errors' : ''}">
-            <i class="fas ${isValidGateway ? 'fa-check-circle' : 'fa-times-circle'}"></i>
-            <span>Valid GW</span>
-          </div>
-        </div>
-
-        <!-- Connection Info -->
-        <div class="node-info-row">
-          <span class="node-info-text">${ipAddress}</span>
-          <span class="node-info-text">${nodeRole}</span>
-          <span class="node-info-text">${nodeId}</span>
-        </div>
-      </div>
-    `;
-  }).join('');
-}
-
-function renderNodesTable(nodes, isAdmin) {
-  const tbody = document.getElementById('nodes-tbody');
-
-  if (!tbody) {
-    console.error('Nodes table body not found');
-    return;
-  }
-
-  if (!nodes || nodes.length === 0) {
-    tbody.innerHTML = '<tr><td colspan="' + (isAdmin ? '8' : '7') + '"><i>No nodes found</i></td></tr>';
-    return;
-  }
-
-  // Store validation errors for later access
-  nodeValidationErrors = {};
-  nodes.forEach(node => {
-    if (node.node_id && node.validation_errors) {
-      nodeValidationErrors[node.node_id] = node.validation_errors;
-    }
-  });
-
-  tbody.innerHTML = nodes.map(node => {
-    const validationClass = node.validation_errors && node.validation_errors.length > 0 ? 'has-errors' : '';
-    const validationTitle = node.validation_errors && node.validation_errors.length > 0
-      ? 'Validation errors: ' + node.validation_errors.join(', ')
-      : '';
-
-    return `
-      <tr class="${validationClass}" title="${validationTitle}">
-        <td>${node.node_id || ''}</td>
-        <td>${node.short_name || ''}</td>
-        <td>${node.long_name || 'unknown'}</td>
-        <td>${node.proxy_type || '<i>none</i>'}</td>
-        <td>${node.is_connected ? node.address : '<i>disconnected</i>'}</td>
-        <td>${node.is_downlink ? 'Yes' : 'No'}</td>
-        <td>${node.is_valid_gateway ? 'Yes' : 'No'}</td>
-        ${isAdmin ? `<td>${node.user_display || ''}</td>` : ''}
-      </tr>
-    `;
-  }).join('');
-}
-
-function renderMeshCoreClientsTable(clients, isAdmin) {
-  const tbody = document.getElementById('meshcore-clients-tbody');
-
-  if (!tbody) return;
-
-  if (!clients || clients.length === 0) {
-    tbody.innerHTML = '<tr><td colspan="' + (isAdmin ? '3' : '2') + '"><i>No MeshCore clients</i></td></tr>';
-    return;
-  }
-
-  tbody.innerHTML = clients.map(client => `
-    <tr>
-      <td>${client.client_id}</td>
-      <td>${client.address || '<i>disconnected</i>'}</td>
-      ${isAdmin ? `<td>${client.user_display || ''}</td>` : ''}
-    </tr>
-  `).join('');
-}
-
-function renderOtherClientsTable(clients, isAdmin) {
-  const tbody = document.getElementById('other-clients-tbody');
-
-  if (!clients || clients.length === 0) {
-    tbody.innerHTML = '<tr><td colspan="' + (isAdmin ? '3' : '2') + '"><i>No other clients</i></td></tr>';
-    return;
-  }
-
-  tbody.innerHTML = clients.map(client => `
-    <tr>
-      <td>${client.client_id}</td>
-      <td>${client.address || '<i>disconnected</i>'}</td>
-      ${isAdmin ? `<td>${client.user_display || ''}</td>` : ''}
-    </tr>
-  `).join('');
-}
-
-// Attach event listeners and initialize SSE
-document.addEventListener('DOMContentLoaded', function() {
-  // Initialize SSE for node/client updates
+document.addEventListener('DOMContentLoaded', function () {
   initSSE();
   initConnectionFilters();
-
-  // Filter change handlers - reconnect SSE with new filters
-  const filterControls = ['filter-connected', 'filter-gateway'];
-  filterControls.forEach(id => {
-    const element = document.getElementById(id);
-    if (element) {
-      element.addEventListener('change', function() {
-        reconnectSSEWithCurrentFilters();
-      });
-    }
-  });
-
-  // Auto-refresh toggle (admin only) - kept for manual refresh option
-  const autoRefreshToggle = document.getElementById('auto-refresh');
-  if (autoRefreshToggle) {
-    autoRefreshToggle.addEventListener('change', function() {
-      if (!this.checked && autoRefreshTimeout) {
-        clearTimeout(autoRefreshTimeout);
-        autoRefreshTimeout = null;
-      } else if (this.checked) {
-        const isAdmin = typeof window.isAdmin !== 'undefined' ? window.isAdmin : false;
-        scheduleNextRefresh(isAdmin);
-      }
-    });
-  }
-
-  // Initialize users table if present (replaces htmx hx-trigger="load")
-  initUsersTable();
-
-  // Initialize blocked nodes table if present
-  initBlockedNodesTable();
 });
-
-/**
- * Users table initialization (vanilla JS replacement for htmx)
- */
-async function initUsersTable() {
-  const usersTbody = document.getElementById('users-tbody');
-  if (!usersTbody) return;
-
-  try {
-    const response = await fetch('/api/users-html');
-    if (response.ok) {
-      usersTbody.innerHTML = await response.text();
-      // Execute inline scripts (e.g. allUsers data) since innerHTML doesn't run them
-      usersTbody.querySelectorAll('script').forEach(script => {
-        try { eval(script.textContent); } catch (e) { console.error('Error executing inline script:', e); }
-      });
-    }
-  } catch (error) {
-    console.error('Error loading users:', error);
-    usersTbody.innerHTML = '<tr><td colspan="6" class="error-message">Error loading users</td></tr>';
-  }
-}
-
-// Function to refresh users table (called after edits/deletes)
-async function refreshUsersTable() {
-  await initUsersTable();
-}
-
-/**
- * Blocked nodes table initialization
- */
-async function initBlockedNodesTable() {
-  const tbody = document.getElementById('blocked-nodes-tbody');
-  if (!tbody) return;
-
-  try {
-    const response = await fetch('/api/blocked-nodes-html');
-    if (response.ok) {
-      tbody.innerHTML = await response.text();
-      tbody.querySelectorAll('script').forEach(script => {
-        try { eval(script.textContent); } catch (e) { console.error('Error executing inline script:', e); }
-      });
-    }
-  } catch (error) {
-    console.error('Error loading blocked nodes:', error);
-    tbody.innerHTML = '<tr><td colspan="6" class="error-message">Error loading blocked nodes</td></tr>';
-  }
-}
-
-async function refreshBlockedNodesTable() {
-  await initBlockedNodesTable();
-}

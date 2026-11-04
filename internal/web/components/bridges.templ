@@ -86,62 +86,65 @@ templ BridgeModals(serverAddress string) {
 	<script src="/static/bridges.js"></script>
 }
 
-// BridgesPage is the admin page for reviewing and granting bridge requests.
+// BridgesPage is the admin page for reviewing bridge requests and observer
+// claims. bridges.js fills in both tables.
 templ BridgesPage(data BridgesPageData) {
-	@Base("Bridges - WPAmesh") {
+	@Base("Bridge requests - WPAmesh") {
 		@Layout(LayoutProps{
-			Active:         PageBridges,
-			IsSuperuser:    data.IsSuperuser,
-			IsAdmin:        data.IsAdmin,
-			ShowSetupGuide: false,
+			Active:      PageBridges,
+			IsSuperuser: data.IsSuperuser,
+			IsAdmin:     data.IsAdmin,
 		}) {
-			<div id="bridges-page">
-				<div class="table-controls">
-					<h3>Bridges</h3>
+			<div class="page-head">
+				<div>
+					<h1>Bridge requests</h1>
+					<p class="page-head__summary" id="bridges-summary" aria-live="polite"></p>
 				</div>
-				<p class="text-tertiary text-sm mb-4">
+			</div>
+
+			<section class="admin-section" aria-labelledby="bridges-heading">
+				<h2 id="bridges-heading">Broker bridges</h2>
+				<p class="admin-section__lede">
 					Meshtastic gateway traffic from a bridge is trusted like a validated gateway's and is sent to RF by other gateways.
 					Saving or revoking drops the bridge's live sessions so the change applies right away.
 				</p>
-				<table class="table--responsive" id="admin-bridges-table">
+				<table class="dtable" id="admin-bridges-table">
 					<thead>
 						<tr>
-							<th>Name</th>
+							<th>Bridge</th>
 							<th>Owner</th>
-							<th>Username</th>
 							<th>Requested</th>
 							<th>Granted</th>
 							<th>Status</th>
-							<th>Actions</th>
+							<th><span class="visually-hidden">Actions</span></th>
 						</tr>
 					</thead>
 					<tbody id="admin-bridges-tbody">
-						<tr><td colspan="7" class="loading-message">Loading...</td></tr>
+						<tr><td colspan="6" class="dtable__empty">Loading…</td></tr>
 					</tbody>
 				</table>
+			</section>
 
-				<div class="table-controls">
-					<h3 class="mt-6">Observer claims</h3>
-				</div>
-				<p class="text-tertiary text-sm mb-4">
+			<section class="admin-section" aria-labelledby="claims-heading">
+				<h2 id="claims-heading">Observer claims</h2>
+				<p class="admin-section__lede">
 					Members claiming a MeshCore observer whose IP didn't match theirs. Approving shows the observer, including its address, on that member's My connections.
 				</p>
-				<table class="table--responsive" id="admin-claims-table">
+				<table class="dtable" id="admin-claims-table">
 					<thead>
 						<tr>
 							<th>Observer</th>
 							<th>Claimed by</th>
 							<th>Claimed from</th>
 							<th>Observer IPs</th>
-							<th>Claimed</th>
-							<th>Actions</th>
+							<th><span class="visually-hidden">Actions</span></th>
 						</tr>
 					</thead>
 					<tbody id="admin-claims-tbody">
-						<tr><td colspan="6" class="loading-message">Loading...</td></tr>
+						<tr><td colspan="5" class="dtable__empty">Loading…</td></tr>
 					</tbody>
 				</table>
-			</div>
+			</section>
 			@templ.Raw("<script>window.bridgeKinds = " + bridgeKindsJSON() + ";</script>")
 			<script src="/static/bridges.js"></script>
 		}

@@ -125,6 +125,7 @@ type AllNodesPageData struct {
 	MeshCoreClients  []MeshCoreClientData
 	Observers        []ObserverClientData
 	OtherClients     []OtherClientData
+	Bridges          []BridgeRowData
 	IsSuperuser      bool
 	IsAdmin          bool
 	ForwardingStatus *ForwardingStatusData

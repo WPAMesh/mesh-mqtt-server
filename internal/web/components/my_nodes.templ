@@ -28,21 +28,6 @@ templ MyNodesPage(data MyNodesPageData) {
 	}
 }
 
-templ ValidationModal() {
-	<div id="validation-modal" class="modal-overlay">
-		<div class="modal-content validation-modal-content">
-			<button class="modal-close" onclick="closeValidationModal()">&times;</button>
-			<h3 id="validation-modal-title">Gateway Validation Errors</h3>
-			<div id="validation-modal-body">
-				<!-- Errors will be populated here -->
-			</div>
-			<div class="modal-actions">
-				<button class="btn btn-primary" onclick="closeValidationModal()">Close</button>
-			</div>
-		</div>
-	</div>
-}
-
 script copyToClipboardJS(text string) {
 	navigator.clipboard.writeText(text).then(function() {
 		console.log('Copied to clipboard');

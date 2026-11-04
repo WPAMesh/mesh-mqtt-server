@@ -1,7 +1,9 @@
 package components
 
-import "strconv"
-import "encoding/json"
+import (
+	"strconv"
+	"strings"
+)
 
 // UserRowData represents a user for display
 type UserRowData struct {
@@ -18,225 +20,135 @@ func intToStr(i int) string {
 	return strconv.Itoa(i)
 }
 
-func usersToJSON(users []UserRowData) string {
-	data, _ := json.Marshal(users)
-	return string(data)
+func (u UserRowData) displayName() string {
+	if u.DisplayName != nil {
+		return *u.DisplayName
+	}
+	return ""
+}
+
+func (u UserRowData) searchText() string {
+	return strings.ToLower(u.UserName + " " + u.displayName())
 }
 
 templ UsersPage(data UsersPageData) {
-	@Base("User Management - WPAmesh") {
+	@Base("Users - WPAmesh") {
 		@Layout(LayoutProps{
-			Active:         PageUsers,
-			IsSuperuser:    data.IsSuperuser,
-			IsAdmin:        data.IsAdmin,
-			ShowSetupGuide: false,
+			Active:      PageUsers,
+			IsSuperuser: data.IsSuperuser,
+			IsAdmin:     data.IsAdmin,
 		}) {
-			<div id="users-page">
-				<div class="table-controls">
-					<h3>User Management</h3>
+			<div class="page-head">
+				<div>
+					<h1>Users</h1>
+					<p class="page-head__summary" id="users-summary" aria-live="polite"></p>
 				</div>
-				<table class="table--responsive" id="users-table">
-					<thead>
-						<tr>
-							<th>ID</th>
-							<th>Username</th>
-							<th>Display Name</th>
-							<th>Role</th>
-							<th>Created</th>
-							<th>Gateway Allowed</th>
-							<th>Actions</th>
-						</tr>
-					</thead>
-					<tbody id="users-tbody">
-						<tr>
-							<td colspan="7" class="loading-message">Loading...</td>
-						</tr>
-					</tbody>
-				</table>
 			</div>
-
-			<!-- Edit User Modal -->
+			<div class="list-controls">
+				<input type="search" id="user-search" class="input-field search-field" placeholder="Search username or display name" aria-label="Search users"/>
+			</div>
+			<table class="dtable" id="users-table">
+				<thead>
+					<tr>
+						<th>Member</th>
+						<th>Role</th>
+						<th>Gateways</th>
+						<th>Joined</th>
+						<th><span class="visually-hidden">Actions</span></th>
+					</tr>
+				</thead>
+				<tbody id="users-tbody">
+					<tr><td colspan="5" class="dtable__empty">Loading…</td></tr>
+				</tbody>
+			</table>
 			@EditUserModal()
-
-			<script>
-				let allUsers = [];
-
-				function editUser(userId) {
-					const user = allUsers.find(u => u.id === userId);
-					if (!user) return;
-
-					document.getElementById('edit-user-id').value = user.id;
-					document.getElementById('edit-username').value = user.username;
-					document.getElementById('edit-display-name').value = user.display_name || '';
-					document.getElementById('edit-gateway-allowed').checked = user.is_gateway_allowed;
-
-					document.getElementById('edit-user-modal').classList.add('opened');
-				}
-
-				function closeEditModal() {
-					document.getElementById('edit-user-modal').classList.remove('opened');
-				}
-
-				function saveUser() {
-					const userId = document.getElementById('edit-user-id').value;
-					const username = document.getElementById('edit-username').value.trim();
-					const displayName = document.getElementById('edit-display-name').value.trim();
-					const isGatewayAllowed = document.getElementById('edit-gateway-allowed').checked;
-
-					if (!username) {
-						alert('Username is required');
-						return;
-					}
-
-					const requestData = {
-						username: username,
-						display_name: displayName || null,
-						is_gateway_allowed: isGatewayAllowed
-					};
-
-					fetch('/api/users/' + userId, {
-						method: 'PUT',
-						headers: {
-							'Content-Type': 'application/json'
-						},
-						body: JSON.stringify(requestData)
-					})
-					.then(response => {
-						if (!response.ok) {
-							throw new Error('Failed to update user');
-						}
-						return response.json();
-					})
-					.then(data => {
-						closeEditModal();
-						refreshUsersTable();
-						alert('User updated successfully');
-					})
-					.catch(error => {
-						console.error('Error updating user:', error);
-						alert('Failed to update user: ' + error.message);
-					});
-				}
-
-				function confirmDeleteUser(userId, username) {
-					if (confirm('Are you sure you want to delete user "' + username + '"? This action cannot be undone.')) {
-						deleteUser(userId);
-					}
-				}
-
-				function deleteUser(userId) {
-					fetch('/api/users/' + userId, {
-						method: 'DELETE'
-					})
-					.then(response => {
-						if (!response.ok) {
-							return response.text().then(text => {
-								throw new Error(text || 'Failed to delete user');
-							});
-						}
-						return response.json();
-					})
-					.then(data => {
-						refreshUsersTable();
-						alert('User deleted successfully');
-					})
-					.catch(error => {
-						console.error('Error deleting user:', error);
-						alert('Failed to delete user: ' + error.message);
-					});
-				}
-
-				function escapeHtml(text) {
-					const div = document.createElement('div');
-					div.textContent = text;
-					return div.innerHTML;
-				}
-			</script>
-
+			<script src="/static/admin.js"></script>
 		}
 	}
 }
 
 templ EditUserModal() {
-	<div id="edit-user-modal">
-		<div class="user-modal-content">
-			<div class="user-modal-header">
-				<span class="user-modal-close" onclick="closeEditModal()">&times;</span>
-				<h2>Edit User</h2>
+	<div id="edit-user-modal" class="modal-overlay">
+		<div class="modal-content setup setup--narrow" role="dialog" aria-modal="true" aria-labelledby="edit-user-title">
+			<button type="button" class="modal-close" aria-label="Close" data-admin-action="close-modal">&times;</button>
+			<div class="setup__head">
+				<h2 id="edit-user-title">Edit user</h2>
 			</div>
-			<div class="user-modal-body">
-				<form id="edit-user-form">
-					<input type="hidden" id="edit-user-id"/>
-					<div class="form-group">
-						<label for="edit-username">Username</label>
-						<input type="text" id="edit-username" class="input-field" required/>
-					</div>
-					<div class="form-group">
-						<label for="edit-display-name">Display Name</label>
-						<input type="text" id="edit-display-name" class="input-field"/>
-					</div>
-					<div class="form-group">
-						<label class="toggle-label">
-							<input type="checkbox" id="edit-gateway-allowed" class="toggle-checkbox"/>
-							<span class="toggle-switch"></span>
-							Gateway Allowed
-						</label>
-					</div>
-				</form>
-			</div>
-			<div class="user-modal-footer">
-				<button class="btn" onclick="closeEditModal()">Cancel</button>
-				<button class="btn btn-primary" onclick="saveUser()">Save</button>
+			<form id="edit-user-form" class="setup__fields" onsubmit="event.preventDefault()">
+				<input type="hidden" id="edit-user-id"/>
+				<label class="setup__label" for="edit-username">Username</label>
+				<input type="text" id="edit-username" class="input-field" autocomplete="off" required/>
+				<label class="setup__label" for="edit-display-name">Display name</label>
+				<input type="text" id="edit-display-name" class="input-field" autocomplete="off"/>
+				<label class="toggle-label">
+					<input type="checkbox" id="edit-gateway-allowed" class="toggle-checkbox"/>
+					<span class="toggle-switch"></span>
+					Gateway allowed
+				</label>
+				<p class="setup__msg" id="edit-user-msg" role="status"></p>
+			</form>
+			<div class="setup__nav">
+				<button type="button" class="button" data-admin-action="close-modal">Cancel</button>
+				<button type="button" class="button button--gold" data-admin-action="save-user">Save</button>
 			</div>
 		</div>
 	</div>
 }
 
 // UserRow renders a single user row in the table
-templ UserRow(user UserRowData, viewerIsSuperuser bool) {
-	<tr>
-		<td data-label="ID">{ intToStr(user.ID) }</td>
-		<td data-label="Username">{ user.UserName }</td>
-		<td data-label="Display Name">
-			if user.DisplayName != nil && *user.DisplayName != "" {
-				{ *user.DisplayName }
+templ UserRow(user UserRowData, viewerID int, viewerIsSuperuser bool) {
+	<tr data-search={ user.searchText() }>
+		<td data-label="Member">
+			if user.displayName() != "" {
+				<span class="dtable__name">{ user.displayName() }</span>
 			} else {
-				<em>Not set</em>
+				<span class="dtable__name">{ user.UserName }</span>
 			}
+			<span class="dtable__ident">{ user.UserName }</span>
 		</td>
 		<td data-label="Role">
 			if user.IsSuperuser {
-				<span class="badge badge-superuser">Superuser</span>
+				<span class="tag tag--gold">Superuser</span>
 			} else if user.IsAdmin {
-				<span class="badge badge-admin">Admin</span>
+				<span class="tag">Admin</span>
+			} else {
+				<span class="text-tertiary">Member</span>
 			}
 		</td>
-		<td data-label="Created">{ user.Created }</td>
-		<td data-label="Gateway">
+		<td data-label="Gateways">
 			if user.IsGatewayAllowed {
-				&#x2713;
+				<span class="tone-ok"><span aria-hidden="true">✓ </span>Allowed</span>
+			} else {
+				<span class="tone-off">Not allowed</span>
 			}
 		</td>
-		<td data-label="Actions">
+		<td data-label="Joined">{ user.Created }</td>
+		<td class="dtable__actions">
 			if viewerIsSuperuser || !user.IsSuperuser {
-				<button class="btn btn-sm btn-primary" onclick={ templ.JSFuncCall("editUser", user.ID) }>Edit</button>
-				<button class="btn btn-sm btn-danger" onclick={ templ.JSFuncCall("confirmDeleteUser", user.ID, user.UserName) }>Delete</button>
+				<button
+					type="button"
+					class="button button--small"
+					data-admin-action="edit-user"
+					data-user-id={ intToStr(user.ID) }
+					data-username={ user.UserName }
+					data-display-name={ user.displayName() }
+					data-gateway-allowed={ strconv.FormatBool(user.IsGatewayAllowed) }
+				>Edit</button>
+				if user.ID != viewerID {
+					<button type="button" class="button button--small button--danger" data-admin-action="delete-user" data-user-id={ intToStr(user.ID) } data-username={ user.UserName }>Delete</button>
+				}
 			}
 		</td>
 	</tr>
 }
 
 // UsersTableContent renders the users table body content
-templ UsersTableContent(users []UserRowData, viewerIsSuperuser bool) {
+templ UsersTableContent(users []UserRowData, viewerID int, viewerIsSuperuser bool) {
 	if len(users) == 0 {
-		<tr>
-			<td colspan="7">No users found</td>
-		</tr>
-	} else {
-		for _, user := range users {
-			@UserRow(user, viewerIsSuperuser)
-		}
+		<tr><td colspan="5" class="dtable__empty">No users found</td></tr>
 	}
-	<!-- Store users data for edit modal -->
-	@templ.Raw("<script>allUsers = " + usersToJSON(users) + ";</script>")
+	for _, user := range users {
+		@UserRow(user, viewerID, viewerIsSuperuser)
+	}
+	<tr class="dtable__no-match" hidden><td colspan="5" class="dtable__empty">No users match your search</td></tr>
 }

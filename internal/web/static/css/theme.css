@@ -1077,3 +1077,278 @@ h3.mt-6 {
   .setup { padding: 1.25rem 1rem; }
   .setup__nav .button { flex: 1 1 0; }
 }
+
+/* ---------- Admin pages ---------- */
+
+.search-field {
+  flex: 1 1 260px;
+  max-width: 420px;
+  min-height: 44px;
+  padding: 0.5rem 0.9rem;
+  font-size: 0.9rem;
+}
+
+.pill--warn {
+  border-color: rgba(255, 154, 92, 0.5);
+  color: var(--mg-color-orange);
+
+  &[aria-pressed="true"] {
+    background: rgba(255, 154, 92, 0.12);
+    border-color: var(--mg-color-orange);
+    color: var(--mg-color-orange);
+  }
+}
+
+/* All connections adds an Owner column after the name */
+.conn-list--admin .conn-list__head,
+.conn-list--admin .conn > summary {
+  grid-template-columns: minmax(0, 2.2fr) minmax(0, 1.1fr) minmax(0, 1.4fr) minmax(0, 1.3fr) minmax(0, 1.1fr) 24px;
+}
+
+.conn__owner {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.banner {
+  margin-bottom: 1.25rem;
+  background: var(--wpa-surface);
+  border: 1px solid var(--wpa-line);
+  border-radius: 10px;
+
+  &.banner--warn { border-color: rgba(255, 154, 92, 0.5); }
+
+  & > summary {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+    min-height: 48px;
+    padding: 0.6rem 1.1rem;
+    list-style: none;
+    cursor: pointer;
+  }
+
+  & > summary::-webkit-details-marker { display: none; }
+}
+
+.banner__title { font-weight: 600; }
+
+.banner__more {
+  font-size: 0.85rem;
+  color: var(--mg-color-tertiary);
+  text-decoration: underline;
+}
+
+.banner__list {
+  display: flex;
+  flex-direction: column;
+  border-top: 1px solid var(--wpa-line);
+}
+
+.banner__item {
+  padding: 0.9rem 1.1rem;
+
+  & + & { border-top: 1px solid var(--wpa-line); }
+}
+
+.banner__item-head {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 1rem;
+  margin-bottom: 0.6rem;
+
+  & strong { color: var(--mg-color-secondary); }
+}
+
+.admin-section {
+  margin-bottom: 2.5rem;
+
+  & h2 { font-size: 1.4rem; margin-bottom: 0.4rem; }
+}
+
+.admin-section__lede {
+  max-width: 70ch;
+  margin-bottom: 1rem;
+  font-size: 0.875rem;
+  color: var(--mg-color-tertiary);
+}
+
+.tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+}
+
+.tag {
+  display: inline-block;
+  padding: 0.1rem 0.5rem;
+  border: 1px solid var(--mg-color-quaternary);
+  border-radius: 4px;
+  font-size: 0.78rem;
+  font-weight: 600;
+  white-space: nowrap;
+  color: var(--mg-color-light);
+
+  &.tag--gold {
+    border-color: rgba(255, 184, 28, 0.55);
+    color: var(--mg-color-primary);
+  }
+}
+
+.grant-toggles {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+}
+
+.node-color-chip {
+  display: inline-block;
+  flex: none;
+  width: 0.75rem;
+  height: 0.75rem;
+  border-radius: 50%;
+}
+
+/* Data tables: same chrome as the connection list, stacked on phones */
+.dtable {
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+  background: var(--wpa-surface);
+  border: 1px solid var(--wpa-line);
+  border-radius: 10px;
+  overflow: hidden;
+  text-align: left;
+
+  & th {
+    padding: 0.85rem 1.1rem;
+    background: var(--wpa-surface-head);
+    font-family: var(--wpa-font-display);
+    font-weight: 600;
+    font-size: 0.8rem;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: var(--mg-color-tertiary);
+  }
+
+  & td {
+    padding: 0.85rem 1.1rem;
+    border-top: 1px solid var(--wpa-line);
+    vertical-align: top;
+    font-size: 0.9rem;
+  }
+
+  & tbody tr:hover { background: var(--wpa-surface-2); }
+
+  & tr.is-linked { box-shadow: inset 3px 0 0 var(--mg-color-primary); background: var(--wpa-surface-2); }
+
+  & code { font-size: 0.8rem; color: var(--mg-color-secondary); }
+
+  & tr[hidden] { display: none; }
+}
+
+.dtable__who {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+}
+
+.dtable__name {
+  display: block;
+  font-weight: 600;
+  color: var(--mg-color-secondary);
+}
+
+.dtable__name--muted { color: var(--mg-color-tertiary); font-weight: 500; }
+
+.dtable__ident {
+  display: block;
+  font-family: var(--wpa-font-mono);
+  font-size: 0.75rem;
+  color: var(--mg-color-tertiary);
+  word-break: break-all;
+}
+
+.dtable__sub {
+  display: block;
+  margin-top: 0.15rem;
+  font-size: 0.8rem;
+  color: var(--mg-color-tertiary);
+}
+
+.dtable__notes { white-space: pre-wrap; max-width: 28rem; }
+
+.dtable__actions {
+  text-align: right;
+  white-space: nowrap;
+
+  & .button + .button { margin-left: 0.4rem; }
+}
+
+.dtable__empty {
+  padding: 2rem 1rem !important;
+  text-align: center;
+  color: var(--mg-color-tertiary);
+}
+
+@media (max-width: 899px) {
+  .conn-list--admin .conn > summary { display: flex; }
+
+  /* Owner joins the status line under the name */
+  .conn__owner {
+    order: 5;
+    flex-basis: 100%;
+    margin-left: calc(34px + 0.75rem);
+    font-size: 0.8rem;
+    color: var(--mg-color-tertiary);
+  }
+
+  .conn__owner::before { content: 'Owner: '; }
+
+  .search-field { max-width: none; flex-basis: 100%; }
+
+  .dtable {
+    border: 0;
+    background: none;
+
+    & thead { display: none; }
+
+    & tbody, & tr, & td { display: block; }
+
+    & tr {
+      margin-bottom: 0.75rem;
+      background: var(--wpa-surface);
+      border: 1px solid var(--wpa-line);
+      border-radius: 10px;
+      overflow: hidden;
+    }
+
+    & td { border-top: 0; padding: 0.5rem 0.9rem; }
+
+    & td:first-child { padding-top: 0.85rem; }
+
+    & td[data-label]:not(:first-child)::before {
+      content: attr(data-label);
+      display: block;
+      margin-bottom: 0.15rem;
+      font-family: var(--wpa-font-display);
+      font-weight: 600;
+      font-size: 0.72rem;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+      color: var(--mg-color-tertiary);
+    }
+  }
+
+  .dtable__actions {
+    display: flex !important;
+    gap: 0.5rem;
+    padding-bottom: 0.85rem !important;
+
+    & .button { flex: 1 1 0; }
+    & .button + .button { margin-left: 0; }
+  }
+}

@@ -103,7 +103,7 @@
 }
 
 /* Typography - Font Family */
-.font-sans { font-family: 'Roboto', sans-serif; }
+.font-sans { font-family: var(--wpa-font); }
 
 /* Typography - Font Weight */
 .font-light { font-weight: 300; }
@@ -155,7 +155,7 @@
 .transition-opacity { transition: opacity 0.15s ease; }
 
 /* Monospace (for hex keys, IDs) */
-.mono { font-family: ui-monospace, 'Courier New', monospace; }
+.mono { font-family: var(--wpa-font-mono); }
 
 /* Responsive - Medium (768px+) */
 @media (min-width: 768px) {

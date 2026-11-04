@@ -79,7 +79,13 @@
     return response.json();
   }
 
-  // ---- My Nodes: the user's own bridges ----
+  // ---- My connections: the user's own bridges ----
+
+  // The user's bridges are rendered into the connections list by the server.
+  function myBridgesChanged() {
+    if (window.refreshConnections) window.refreshConnections();
+    loadMyBridges();
+  }
 
   async function loadMyBridges() {
     const tbody = document.getElementById('my-bridges-tbody');
@@ -131,7 +137,7 @@
       document.getElementById('bridge-request-modal').classList.remove('opened');
       document.getElementById('bridge-request-form').reset();
       showCredentials(data.bridge.username, data.password);
-      loadMyBridges();
+      myBridgesChanged();
     } catch (error) {
       alert('Failed to request bridge: ' + error.message);
     }
@@ -142,7 +148,7 @@
     try {
       const data = await request('POST', '/api/bridges/' + id + '/password');
       showCredentials(data.bridge.username, data.password);
-      loadMyBridges();
+      myBridgesChanged();
     } catch (error) {
       alert('Failed to reset password: ' + error.message);
     }
@@ -213,7 +219,7 @@
     if (!confirm('Delete bridge "' + name + '"? Its connections will be dropped.')) return;
     try {
       await request('DELETE', '/api/bridges/' + id);
-      loadMyBridges();
+      myBridgesChanged();
       loadAllBridges();
     } catch (error) {
       alert('Failed to delete bridge: ' + error.message);

@@ -91,6 +91,39 @@ func (wr *WebRouter) bridgeToResponse(b *models.MqttBridge, includeOwner bool) B
 	return resp
 }
 
+// getBridgeRows returns the user's bridges for the My connections list.
+func (wr *WebRouter) getBridgeRows(user *models.User) []components.BridgeRowData {
+	bridges, err := wr.storage.Bridges.GetByOwner(user.ID)
+	if err != nil {
+		slog.Error("error fetching bridges for connections list", "error", err, "user_id", user.ID)
+		return nil
+	}
+	rows := make([]components.BridgeRowData, 0, len(bridges))
+	for _, b := range bridges {
+		resp := wr.bridgeToResponse(b, false)
+		forwards := []string{}
+		if b.RequestMeshtastic {
+			forwards = append(forwards, "Meshtastic gateways")
+		}
+		if b.RequestMeshCore {
+			forwards = append(forwards, "MeshCore bridge")
+		}
+		if b.RequestObserver {
+			forwards = append(forwards, "MeshCore observers")
+		}
+		rows = append(rows, components.BridgeRowData{
+			ID:          b.ID,
+			Name:        b.Name,
+			Username:    b.UserName,
+			Forwards:    forwards,
+			Approved:    b.IsApproved(),
+			Connections: resp.Connections,
+			Origins:     resp.Origins,
+		})
+	}
+	return rows
+}
+
 func (wr *WebRouter) writeBridges(w http.ResponseWriter, bridges []*models.MqttBridge, includeOwner bool) {
 	resp := BridgesResponse{Bridges: make([]BridgeResponse, len(bridges))}
 	for i, b := range bridges {

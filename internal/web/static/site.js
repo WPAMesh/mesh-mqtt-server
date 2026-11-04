@@ -47,6 +47,18 @@ class NodeSSEManager {
         }
       });
 
+      this.eventSource.addEventListener('connections-update', (e) => {
+        const target = document.getElementById('connection-list');
+        if (!target) return;
+        const openIds = [...target.querySelectorAll('details.conn[open]')].map(d => d.dataset.connId);
+        target.innerHTML = e.data;
+        openIds.forEach(id => {
+          const row = target.querySelector('details.conn[data-conn-id="' + CSS.escape(id) + '"]');
+          if (row) row.open = true;
+        });
+        applyConnectionFilter();
+      });
+
       this.eventSource.addEventListener('validation-errors-update', (e) => {
         console.log('SSE validation-errors-update received');
         try {
@@ -113,8 +125,9 @@ function initSSE() {
   // Only initialize if we have SSE targets on the page
   const hasNodeGrid = document.getElementById('node-grid') !== null;
   const hasNodesTable = document.getElementById('nodes-tbody') !== null;
+  const hasConnectionList = document.getElementById('connection-list') !== null;
 
-  if (!hasNodeGrid && !hasNodesTable) {
+  if (!hasNodeGrid && !hasNodesTable && !hasConnectionList) {
     return; // No SSE targets on this page
   }
 
@@ -152,6 +165,59 @@ function reconnectSSEWithCurrentFilters() {
 }
 
 /**
+ * My connections: filter pills, counts and summary
+ */
+let connectionFilter = 'all';
+
+function applyConnectionFilter() {
+  const list = document.getElementById('connection-list');
+  if (!list) return;
+  const rows = [...list.querySelectorAll('details.conn')];
+
+  rows.forEach(row => {
+    row.hidden = connectionFilter !== 'all' && row.dataset.kind !== connectionFilter;
+  });
+
+  // Pill counts
+  document.querySelectorAll('[data-conn-filter]').forEach(pill => {
+    const kind = pill.dataset.connFilter;
+    const n = kind === 'all' ? rows.length : rows.filter(r => r.dataset.kind === kind).length;
+    if (!pill.dataset.label) pill.dataset.label = pill.textContent.trim();
+    pill.textContent = pill.dataset.label + ' · ' + n;
+  });
+
+  // Summary line under the heading
+  const summary = document.getElementById('conn-summary');
+  if (summary) {
+    const ok = rows.filter(r => r.dataset.tone === 'ok').length;
+    const warn = rows.filter(r => r.dataset.tone === 'warn').length;
+    const parts = [rows.length + (rows.length === 1 ? ' connection' : ' connections')];
+    if (ok) parts.push('<span class="tone-ok">' + ok + ' working</span>');
+    if (warn) parts.push('<span class="tone-warn">' + warn + (warn === 1 ? ' needs' : ' need') + ' attention</span>');
+    summary.innerHTML = parts.join(' · ');
+  }
+}
+
+function initConnectionFilters() {
+  const pills = document.querySelectorAll('[data-conn-filter]');
+  if (pills.length === 0) return;
+  pills.forEach(pill => {
+    pill.addEventListener('click', () => {
+      connectionFilter = pill.dataset.connFilter;
+      pills.forEach(p => p.setAttribute('aria-pressed', p === pill ? 'true' : 'false'));
+      applyConnectionFilter();
+    });
+  });
+  applyConnectionFilter();
+}
+
+// Called by bridges.js after a bridge is created, reset or deleted. Reconnecting
+// makes the server send a fresh list straight away.
+window.refreshConnections = function () {
+  reconnectSSEWithCurrentFilters();
+};
+
+/**
  * Main code section
  */
 
@@ -159,18 +225,11 @@ function reconnectSSEWithCurrentFilters() {
  * Mobile navigation toggle
  */
 function toggleMobileNav() {
-  const mobileNav = document.getElementById('mobile-nav');
-  const burgerIcon = document.querySelector('.burger i');
-
-  if (mobileNav) {
-    mobileNav.classList.toggle('hidden');
-
-    // Toggle burger icon
-    if (burgerIcon) {
-      burgerIcon.classList.toggle('fa-bars');
-      burgerIcon.classList.toggle('fa-times');
-    }
-  }
+  const nav = document.getElementById('site-nav');
+  const toggle = document.querySelector('.nav-toggle');
+  if (!nav) return;
+  const open = nav.classList.toggle('is-open');
+  if (toggle) toggle.setAttribute('aria-expanded', open ? 'true' : 'false');
 }
 
 /**
@@ -742,6 +801,7 @@ document.addEventListener('DOMContentLoaded', function() {
 
   // Initialize SSE for node/client updates
   initSSE();
+  initConnectionFilters();
 
   // Filter change handlers - reconnect SSE with new filters
   const filterControls = ['filter-connected', 'filter-gateway'];

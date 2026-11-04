@@ -93,7 +93,9 @@ type ChannelInfo struct {
 type MyNodesPageData struct {
 	Nodes           []NodeData
 	MeshCoreClients []MeshCoreClientData
+	Observers       []ObserverClientData
 	OtherClients    []OtherClientData
+	Bridges         []BridgeRowData
 	MqttConfig      *MqttConfigData
 	ShowOnboarding  bool
 	IsSuperuser     bool
@@ -117,10 +119,12 @@ type UsersPageData struct {
 	IsAdmin     bool
 }
 
-// MapPageData holds data for the map page
+// MapPageData holds data for the map page. The map is public: LoggedIn is
+// false for visitors, and only admins see owners and exact positions.
 type MapPageData struct {
 	IsSuperuser bool
 	IsAdmin     bool
+	LoggedIn    bool
 }
 
 // BlockedNodesPageData holds data for the blocked nodes page

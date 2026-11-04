@@ -1,36 +1,54 @@
 package components
 
 templ MapPage(data MapPageData) {
-	@Base("Node Map - WPAmesh") {
+	@Base("Network map - WPAmesh MQTT") {
 		<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin=""/>
 		<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
 		<link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.css" crossorigin=""/>
 		<link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.Default.css" crossorigin=""/>
 		<script src="https://unpkg.com/leaflet.markercluster@1.5.3/dist/leaflet.markercluster.js" crossorigin=""></script>
 		@Layout(LayoutProps{
-			IsSuperuser:    data.IsSuperuser,
-			IsAdmin:        data.IsAdmin,
-			ShowSetupGuide: false,
+			Active:      PageMap,
+			Anonymous:   !data.LoggedIn,
+			IsSuperuser: data.IsSuperuser,
+			IsAdmin:     data.IsAdmin,
 		}) {
-			<div class="table-controls">
-				<h3>Node Map</h3>
-				<div class="filter-controls">
-					<label class="toggle-label text-sm">
-						Valid Gateways Only
-						<input type="checkbox" id="filter-gateway" class="toggle-checkbox"/>
-						<span class="toggle-switch"></span>
-					</label>
-					<label class="toggle-label text-sm">
-						MeshCore Nodes
-						<input type="checkbox" id="filter-meshcore" class="toggle-checkbox" checked/>
-						<span class="toggle-switch"></span>
-					</label>
+			<div class="map-head">
+				<div>
+					<h1>Network map</h1>
+					<p>
+						Nodes connected to the WPAmesh MQTT server in the last 24 hours.
+						if !data.IsAdmin {
+							Positions are rounded to a few kilometres.
+						}
+					</p>
 				</div>
+				<label class="toggle-label text-sm">
+					Valid gateways only
+					<input type="checkbox" id="filter-gateway" class="toggle-checkbox"/>
+					<span class="toggle-switch"></span>
+				</label>
 			</div>
-			<div id="node-map"></div>
+			<div class="pills" role="group" aria-label="Show network">
+				<button type="button" class="pill" data-map-source="all" aria-pressed="true">All networks</button>
+				<button type="button" class="pill" data-map-source="meshcore" aria-pressed="false">MeshCore</button>
+				<button type="button" class="pill" data-map-source="meshtastic" aria-pressed="false">Meshtastic</button>
+				<span class="pills__spacer"></span>
+				<span class="text-sm text-tertiary whitespace-nowrap" id="map-count" aria-live="polite"></span>
+			</div>
+			<div id="node-map" role="region" aria-label="Map of nodes"></div>
+			<div class="map-legend" aria-hidden="true">
+				<span class="map-legend__item"><span class="map-legend__dot" style="background:#4cb3ff;border-color:#4cb3ff"></span>MeshCore</span>
+				<span class="map-legend__item"><span class="map-legend__dot" style="background:#67ea94;border-color:#67ea94"></span>Meshtastic</span>
+				<span class="map-legend__item"><span class="map-legend__dot" style="background:#67ea94;border-color:#ffffff"></span>White ring: valid Meshtastic gateway</span>
+				<span class="map-legend__item"><span class="map-legend__dot" style="background:rgba(103,234,148,0.35);border-color:#67ea94"></span>Faded: not connected now</span>
+			</div>
 			<script>
 				(function() {
-					var map = L.map('node-map').setView([40.44, -79.99], 10);
+					var COLORS = { meshcore: '#4cb3ff', meshtastic: '#67ea94' };
+					var LABELS = { meshcore: ['MC', 'MeshCore'], meshtastic: ['MT', 'Meshtastic'] };
+
+					var map = L.map('node-map').setView([40.44, -79.99], 9);
 
 					L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
 						attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
@@ -56,94 +74,90 @@ templ MapPage(data MapPageData) {
 					map.addLayer(clusterGroup);
 
 					var allItems = [];
+					var source = 'all';
 					var gatewayFilter = document.getElementById('filter-gateway');
-					var meshcoreFilter = document.getElementById('filter-meshcore');
+					var countEl = document.getElementById('map-count');
+					var sourceButtons = document.querySelectorAll('[data-map-source]');
 
 					function rebuildClusters() {
 						var gwOnly = gatewayFilter.checked;
-						var showMC = meshcoreFilter.checked;
+						var shown = 0;
 						clusterGroup.clearLayers();
 						allItems.forEach(function(item) {
-							var visible = true;
-							if (gwOnly && !item.data.is_valid_gateway) visible = false;
-							if (!showMC && item.data.source === 'meshcore') visible = false;
-							if (visible) {
-								clusterGroup.addLayer(item.marker);
-							}
+							if (gwOnly && !item.data.is_valid_gateway) return;
+							if (source !== 'all' && item.data.source !== source) return;
+							clusterGroup.addLayer(item.marker);
+							shown++;
 						});
+						countEl.textContent = shown + (shown === 1 ? ' node' : ' nodes');
 					}
 
 					gatewayFilter.addEventListener('change', rebuildClusters);
-					meshcoreFilter.addEventListener('change', rebuildClusters);
+					sourceButtons.forEach(function(btn) {
+						btn.addEventListener('click', function() {
+							source = btn.getAttribute('data-map-source');
+							sourceButtons.forEach(function(b) {
+								b.setAttribute('aria-pressed', b === btn ? 'true' : 'false');
+							});
+							rebuildClusters();
+						});
+					});
 
-					fetch('/api/map-data')
+					function escapeHtml(str) {
+						var div = document.createElement('div');
+						div.appendChild(document.createTextNode(str == null ? '' : String(str)));
+						return div.innerHTML;
+					}
+
+					fetch('/api/map-data', { credentials: 'same-origin' })
 						.then(function(r) { return r.json(); })
 						.then(function(nodes) {
-							if (!nodes || nodes.length === 0) return;
+							if (!nodes || nodes.length === 0) {
+								countEl.textContent = 'No nodes with a position right now';
+								return;
+							}
 
 							var bounds = [];
 							nodes.forEach(function(node) {
-								var color = node.node_color || '#6c757d';
-								var radius = 8;
-								var weight = 2;
-								var fillOpacity = 0.8;
-
-								if (node.is_valid_gateway) {
-									radius = 12;
-									weight = 3;
-								}
-
+								var src = node.source === 'meshcore' ? 'meshcore' : 'meshtastic';
+								var color = COLORS[src];
+								// Every MeshCore node here is a direct gateway, so only Meshtastic gets the ring
+								var ringed = node.is_valid_gateway && src === 'meshtastic';
 								var marker = L.circleMarker([node.latitude, node.longitude], {
-									radius: radius,
+									radius: ringed ? 11 : 8,
 									fillColor: color,
-									color: node.is_valid_gateway ? '#fff' : color,
-									weight: weight,
+									color: ringed ? '#ffffff' : color,
+									weight: ringed ? 3 : 2,
 									opacity: 1,
-									fillOpacity: fillOpacity
+									fillOpacity: node.is_connected ? 0.85 : 0.35
 								});
 
-								var statusParts = [];
-								if (node.is_connected) {
-									statusParts.push('<span style="color: var(--mg-color-green)">Connected</span>');
-								} else {
-									statusParts.push('<span style="color: var(--mg-color-tertiary)">Offline</span>');
-								}
-								if (node.is_valid_gateway) {
-									statusParts.push('<span style="color: var(--mg-color-blue)">Valid Gateway</span>');
-								}
-
-								var sourceLabel = node.source === 'meshcore' ? 'MeshCore' : 'Meshtastic';
+								var status = node.is_connected ? 'Connected' : 'Not connected now';
+								if (ringed) status += ' · valid gateway';
 
 								var popup = '<div class="map-popup">' +
-									'<strong>' + escapeHtml(node.long_name) + '</strong>' +
-									'<br><code>' + escapeHtml(node.node_id) + '</code>' +
-									(node.node_role ? '<br>Role: ' + escapeHtml(node.node_role) : '') +
-									'<br>Source: ' + sourceLabel +
-									(node.user_display ? '<br>User: ' + escapeHtml(node.user_display) : '') +
-									'<br>' + statusParts.join(' &middot; ') +
-									'<br><small>' + node.latitude.toFixed(5) + ', ' + node.longitude.toFixed(5) + '</small>' +
+									'<div><span class="chip chip--' + (src === 'meshcore' ? 'mc' : 'mt') + '">' + LABELS[src][0] + '</span>' +
+									'<strong>' + escapeHtml(node.long_name) + '</strong></div>' +
+									'<div><code>' + escapeHtml(node.node_id) + '</code></div>' +
+									(node.node_role ? '<div>' + LABELS[src][1] + ' · ' + escapeHtml(node.node_role) + '</div>' : '<div>' + LABELS[src][1] + '</div>') +
+									(node.user_display ? '<div>Owner: ' + escapeHtml(node.user_display) + '</div>' : '') +
+									'<div>' + status + '</div>' +
 									'</div>';
 
 								marker.bindPopup(popup);
-								clusterGroup.addLayer(marker);
 								bounds.push([node.latitude, node.longitude]);
-
-								allItems.push({marker: marker, data: node});
+								allItems.push({ marker: marker, data: node });
 							});
 
+							rebuildClusters();
 							if (bounds.length > 0) {
-								map.fitBounds(bounds, {padding: [30, 30]});
+								map.fitBounds(bounds, { padding: [30, 30] });
 							}
 						})
 						.catch(function(err) {
 							console.error('Failed to load map data:', err);
+							countEl.textContent = 'Couldn’t load the map data';
 						});
-
-					function escapeHtml(str) {
-						var div = document.createElement('div');
-						div.appendChild(document.createTextNode(str));
-						return div.innerHTML;
-					}
 				})();
 			</script>
 		}

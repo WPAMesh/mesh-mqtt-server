@@ -4,25 +4,43 @@
 
 :root {
   /* Needed for light-dark() to work */
-  color-scheme: light dark;
+  color-scheme: dark;
 
-  /* Base colors */
-  --mg-color-dark: hsl(255deg 0% 15%);
-  --mg-color-light: hsl(255deg 0% 95%);
-  --mg-color-primary: #50a367;
-  --mg-control-radius: 1rem;
-  --mg-input-radius: 1rem;
-  --mg-color-red: #dc3545;
-  --mg-color-orange: #fd7e14;
-  --mg-color-blue: #007bff;
-  --mg-color-green: #50a367;
+  /* WPAmesh palette (shared with wpamesh.net). The --mg-* names are kept so
+     older stylesheets pick up the new look without being rewritten. */
+  --mg-color-dark: #0a0a0a;
+  --mg-color-light: #c8c8cc;
+  --mg-color-primary: #FFB81C;
+  --mg-control-radius: 6px;
+  --mg-input-radius: 6px;
+  --mg-color-red: #ff6b6b;
+  --mg-color-orange: #ff9a5c;
+  --mg-color-blue: #4cb3ff;
+  --mg-color-green: #4ade80;
 
-  /* Gray scale (for dark theme) */
-  --mg-color-secondary: #e9ecef;
-  --mg-color-tertiary: #adb5bd;
-  --mg-color-quaternary: #495057;
-  --mg-color-quinary: #343a40;
-  --mg-color-initial: #212529;
+  /* Gray scale */
+  --mg-color-secondary: #f0f0f2;
+  --mg-color-tertiary: #9a9a9e;
+  --mg-color-quaternary: #3a3a3e;
+  --mg-color-quinary: #242426;
+  --mg-color-initial: #1a1a1c;
+
+  /* Protocol colors: always paired with a text label */
+  --wpa-mc: #4cb3ff;
+  --wpa-mt: #67ea94;
+  --wpa-rns: #b99cff;
+  --wpa-br: #e2e2e6;
+  --wpa-other: #b4b4b8;
+
+  --wpa-surface: #1a1a1c;
+  --wpa-surface-2: #1e1e21;
+  --wpa-surface-head: #141416;
+  --wpa-bar: #0f0f11;
+  --wpa-line: #2a2a2e;
+  --wpa-on-gold: #0a0a0a;
+  --wpa-font: 'Barlow', system-ui, sans-serif;
+  --wpa-font-display: 'Barlow Condensed', 'Barlow', system-ui, sans-serif;
+  --wpa-font-mono: ui-monospace, 'JetBrains Mono', Consolas, Menlo, monospace;
 }
 
 /* Reset (replaces Tailwind preflight) */

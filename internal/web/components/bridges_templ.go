@@ -23,8 +23,9 @@ func bridgeKindsJSON() string {
 	return string(data)
 }
 
-// MyBridgesSection lists the user's bridge credentials on the My Nodes page.
-func MyBridgesSection(serverAddress string) templ.Component {
+// BridgeModals holds the request and credentials dialogs for a user's own
+// bridges. The bridges themselves are listed on My connections.
+func BridgeModals(serverAddress string) templ.Component {
 	return templruntime.GeneratedTemplate(func(templ_7745c5c3_Input templruntime.GeneratedComponentInput) (templ_7745c5c3_Err error) {
 		templ_7745c5c3_W, ctx := templ_7745c5c3_Input.Writer, templ_7745c5c3_Input.Context
 		if templ_7745c5c3_CtxErr := ctx.Err(); templ_7745c5c3_CtxErr != nil {
@@ -52,13 +53,13 @@ func MyBridgesSection(serverAddress string) templ.Component {
 		var templ_7745c5c3_Var2 string
 		templ_7745c5c3_Var2, templ_7745c5c3_Err = templ.JoinStringErrs(serverAddress)
 		if templ_7745c5c3_Err != nil {
-			return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/web/components/bridges.templ`, Line: 20, Col: 57}
+			return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/web/components/bridges.templ`, Line: 21, Col: 57}
 		}
 		_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var2))
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 2, "\"><div class=\"table-controls mt-6\"><h3>Bridges</h3><button class=\"btn btn-primary\" data-bridge-action=\"open-request\">Request Bridge</button></div><p class=\"text-tertiary text-sm mb-4\">A bridge lets your own MQTT broker forward Meshtastic gateway, MeshCore bridge, or MeshCore observer traffic here. Each bridge gets its own login and needs admin approval before it can connect.</p><table class=\"table--responsive\" id=\"my-bridges-table\"><thead><tr><th>Name</th><th>Username</th><th>Requested</th><th>Status</th><th>Connections</th><th>Actions</th></tr></thead> <tbody id=\"my-bridges-tbody\"><tr><td colspan=\"6\" class=\"loading-message\">Loading...</td></tr></tbody></table></div><div id=\"bridge-request-modal\" class=\"modal-overlay\"><div class=\"modal-content bridge-modal-content\"><button class=\"modal-close\" data-bridge-action=\"close-modal\">&times;</button><h3>Request a Bridge</h3><form id=\"bridge-request-form\" onsubmit=\"event.preventDefault();\"><div class=\"form-group\"><label for=\"bridge-name\">Name</label> <input type=\"text\" id=\"bridge-name\" class=\"input-field\" maxlength=\"64\" placeholder=\"Pittsburgh observer broker\" required></div><div class=\"form-group\"><label>Traffic to forward</label> ")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 2, "\" hidden></div><div id=\"bridge-request-modal\" class=\"modal-overlay\"><div class=\"modal-content bridge-modal-content\"><button class=\"modal-close\" data-bridge-action=\"close-modal\">&times;</button><h3>Request a Bridge</h3><form id=\"bridge-request-form\" onsubmit=\"event.preventDefault();\"><div class=\"form-group\"><label for=\"bridge-name\">Name</label> <input type=\"text\" id=\"bridge-name\" class=\"input-field\" maxlength=\"64\" placeholder=\"Pittsburgh observer broker\" required></div><div class=\"form-group\"><label>Traffic to forward</label> ")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
@@ -70,7 +71,7 @@ func MyBridgesSection(serverAddress string) templ.Component {
 			var templ_7745c5c3_Var3 string
 			templ_7745c5c3_Var3, templ_7745c5c3_Err = templ.JoinStringErrs(k[0])
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/web/components/bridges.templ`, Line: 59, Col: 69}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/web/components/bridges.templ`, Line: 36, Col: 69}
 			}
 			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var3))
 			if templ_7745c5c3_Err != nil {
@@ -83,7 +84,7 @@ func MyBridgesSection(serverAddress string) templ.Component {
 			var templ_7745c5c3_Var4 string
 			templ_7745c5c3_Var4, templ_7745c5c3_Err = templ.JoinStringErrs(k[1])
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/web/components/bridges.templ`, Line: 61, Col: 13}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/web/components/bridges.templ`, Line: 38, Col: 13}
 			}
 			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var4))
 			if templ_7745c5c3_Err != nil {
@@ -171,6 +172,7 @@ func BridgesPage(data BridgesPageData) templ.Component {
 				return nil
 			})
 			templ_7745c5c3_Err = Layout(LayoutProps{
+				Active:         PageBridges,
 				IsSuperuser:    data.IsSuperuser,
 				IsAdmin:        data.IsAdmin,
 				ShowSetupGuide: false,

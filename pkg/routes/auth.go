@@ -15,6 +15,7 @@ import (
 	"strconv"
 
 	"github.com/gorilla/sessions"
+	"github.com/kabili207/mesh-mqtt-server/internal/web/components"
 	"github.com/kabili207/mesh-mqtt-server/pkg/models"
 	"golang.org/x/oauth2"
 )
@@ -25,6 +26,10 @@ var (
 
 // getUser returns a user from session s
 // on error returns an empty user
+// errNotGuildMember means the Discord account isn't (yet) a full member of
+// the configured guild. The login page shows a specific message for it.
+var errNotGuildMember = errors.New("discord user is not a member of this guild")
+
 func (wr *WebRouter) getUser(s *sessions.Session) (*models.User, error) {
 	val := s.Values["user_id"]
 	user_id, ok := val.(int)
@@ -84,7 +89,11 @@ func (wr *WebRouter) discordCallbackHandler(w http.ResponseWriter, r *http.Reque
 	data, err := wr.getUserDataFromDiscord(code, r)
 	if err != nil {
 		slog.Error("error fetching user data from token", "error", err)
-		http.Redirect(w, r, "/", http.StatusTemporaryRedirect)
+		loginErr := components.LoginErrorFailed
+		if errors.Is(err, errNotGuildMember) {
+			loginErr = components.LoginErrorNotMember
+		}
+		http.Redirect(w, r, "/login?error="+loginErr, http.StatusTemporaryRedirect)
 		return
 	}
 	session.Values["user_id"] = data.ID
@@ -125,11 +134,11 @@ func (wr *WebRouter) getUserDataFromDiscord(code string, r *http.Request) (*mode
 
 	isValid, isAdmin, err := wr.validateDiscordUser(&gUser, token)
 	if err != nil {
-		return nil, fmt.Errorf("failed validating discord membership: %s", err.Error())
+		return nil, fmt.Errorf("failed validating discord membership: %w", err)
 	}
 
 	if !isValid {
-		return nil, errors.New("discord user is not a member of this guild")
+		return nil, errNotGuildMember
 	}
 
 	return wr.saveToken(gUser, token, isAdmin)
@@ -197,7 +206,7 @@ func (wr *WebRouter) getDiscordGuildMember(token *oauth2.Token) (*models.Discord
 		return nil, err
 	}
 	if dm.User == nil {
-		return nil, fmt.Errorf("user is not a member of guild %s", guildID)
+		return nil, fmt.Errorf("%w: guild %s", errNotGuildMember, guildID)
 	}
 	return &dm, nil
 }

@@ -7,74 +7,108 @@ type Alert struct {
 	Detail  *string
 }
 
+// Page identifiers for LayoutProps.Active, used to mark the current nav link.
+const (
+	PageConnections = "connections"
+	PageMap         = "map"
+	PageAllNodes    = "all-nodes"
+	PageUsers       = "users"
+	PageBlocked     = "blocked"
+	PageBridges     = "bridges"
+)
+
 // LayoutProps holds the data for the main layout
 type LayoutProps struct {
 	IsSuperuser    bool
 	IsAdmin        bool
 	ShowSetupGuide bool
 	Alerts         []Alert
+	// Anonymous is set for pages a visitor can see without logging in.
+	// The nav then shows only public links and a log-in button.
+	Anonymous bool
+	// Active is one of the Page* constants.
+	Active string
+}
+
+func navCurrent(props LayoutProps, page string) string {
+	if props.Active == page {
+		return "page"
+	}
+	return ""
+}
+
+templ navLink(props LayoutProps, page, href, label string) {
+	<li>
+		if navCurrent(props, page) != "" {
+			<a href={ templ.SafeURL(href) } aria-current="page">{ label }</a>
+		} else {
+			<a href={ templ.SafeURL(href) }>{ label }</a>
+		}
+	</li>
+}
+
+templ Brand(tag string) {
+	<a href="/" class="brand" aria-label={ "WPAmesh " + tag }>
+		<span class="brand__wpa" aria-hidden="true">WPA</span>
+		<span class="brand__mesh" aria-hidden="true">MESH</span>
+		<span class="brand__tag" aria-hidden="true">{ tag }</span>
+	</a>
 }
 
 templ Layout(props LayoutProps) {
 	<div class="wrapper">
-		<header class="flex items-center w-full py-4 gap-4 flex-wrap">
-			<div class="logo-view flex-grow min-w-0">
-				<a href="/" class="flex items-center gap-2">
-					<img class="logo w-16 md:w-24 flex-shrink-0" src="/static/pgh_mesh_nobg.svg" alt="Pittsburgh Mesh Logo"/>
-					<span class="font-light whitespace-nowrap">MQTT Server</span>
-				</a>
+		<header class="site-header">
+			<div class="site-header__inner">
+				@Brand("MQTT")
+				<button type="button" class="nav-toggle" aria-label="Menu" aria-expanded="false" aria-controls="site-nav" onclick="toggleMobileNav()">
+					<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"></path></svg>
+				</button>
+				<nav id="site-nav" class="site-nav" aria-label="Main">
+					<ul class="site-nav__links">
+						if !props.Anonymous {
+							@navLink(props, PageConnections, "/", "My connections")
+							if props.ShowSetupGuide {
+								<li><a href="#" onclick="openOnboarding(2); return false;">Setup guide</a></li>
+							}
+						}
+						@navLink(props, PageMap, "/map", "Map")
+						if !props.Anonymous && (props.IsSuperuser || props.IsAdmin) {
+							<li class="site-nav__group">
+								<span class="site-nav__group-label">Admin</span>
+								<ul class="site-nav__links">
+									@navLink(props, PageAllNodes, "/all-nodes", "All connections")
+									@navLink(props, PageUsers, "/users", "Users")
+									@navLink(props, PageBlocked, "/blocked-nodes", "Blocked")
+									@navLink(props, PageBridges, "/bridges", "Bridge requests")
+								</ul>
+							</li>
+						}
+					</ul>
+					<div class="site-nav__account">
+						if props.Anonymous {
+							<a href="/login" class="button button--gold button--small">Log in</a>
+						} else {
+							<a href="/auth/logout" class="button button--small">Log out</a>
+						}
+					</div>
+				</nav>
 			</div>
-			<nav id="header-nav" class="hidden md:block">
-				<ul class="flex flex-row gap-1 text-sm lg:text-base" data-toggle="nav">
-					<li class="px-2 py-1 lg:px-3 lg:py-2"><a href="/" class="hover:text-primary">My Nodes</a></li>
-					if props.ShowSetupGuide {
-						<li class="px-2 py-1 lg:px-3 lg:py-2"><a href="#" onclick="openOnboarding(2); return false;" class="hover:text-primary">Setup Guide</a></li>
-					}
-					if props.IsSuperuser || props.IsAdmin {
-						<li class="px-2 py-1 lg:px-3 lg:py-2"><a href="/all-nodes" class="hover:text-primary">All Nodes</a></li>
-						<li class="px-2 py-1 lg:px-3 lg:py-2"><a href="/map" class="hover:text-primary">Map</a></li>
-						<li class="px-2 py-1 lg:px-3 lg:py-2"><a href="/users" class="hover:text-primary">Users</a></li>
-						<li class="px-2 py-1 lg:px-3 lg:py-2"><a href="/blocked-nodes" class="hover:text-primary">Blocked Nodes</a></li>
-						<li class="px-2 py-1 lg:px-3 lg:py-2"><a href="/bridges" class="hover:text-primary">Bridges</a></li>
-					}
-					<li class="px-2 py-1 lg:px-3 lg:py-2"><a href="/auth/logout" class="hover:text-primary">Logout</a></li>
-				</ul>
-			</nav>
-			<button class="burger md:hidden text-xl p-2" onclick="toggleMobileNav()"><i class="fas fa-bars"></i></button>
 		</header>
-		<!-- Mobile Navigation -->
-		<nav id="mobile-nav" class="hidden md:hidden bg-quinary rounded-lg mb-4 p-4">
-			<ul class="flex flex-col gap-2">
-				<li><a href="/" class="block py-2 px-3 hover:bg-quaternary rounded">My Nodes</a></li>
-				if props.ShowSetupGuide {
-					<li><a href="#" onclick="openOnboarding(2); return false;" class="block py-2 px-3 hover:bg-quaternary rounded">Setup Guide</a></li>
-				}
-				if props.IsSuperuser || props.IsAdmin {
-					<li><a href="/all-nodes" class="block py-2 px-3 hover:bg-quaternary rounded">All Nodes</a></li>
-					<li><a href="/map" class="block py-2 px-3 hover:bg-quaternary rounded">Map</a></li>
-					<li><a href="/users" class="block py-2 px-3 hover:bg-quaternary rounded">Users</a></li>
-					<li><a href="/blocked-nodes" class="block py-2 px-3 hover:bg-quaternary rounded">Blocked Nodes</a></li>
-					<li><a href="/bridges" class="block py-2 px-3 hover:bg-quaternary rounded">Bridges</a></li>
-				}
-				<li><a href="/auth/logout" class="block py-2 px-3 hover:bg-quaternary rounded">Logout</a></li>
-			</ul>
-		</nav>
 
-		for i, a := range props.Alerts {
-			<div class="alert alert-{ a.Type }" id={ templ.EscapeString("alert-added-" + string(rune(i))) }>
-				<span class="alert-text">{ a.Message }</span>
-				if a.Detail != nil {
-					<span class="alert-detail">{ *a.Detail }</span>
-				}
-			</div>
-		}
-
-		<div class="container mx-auto">
+		<main class="page">
+			for _, a := range props.Alerts {
+				<div class={ "alert alert-" + a.Type }>
+					<span class="alert-text">{ a.Message }</span>
+					if a.Detail != nil {
+						<span class="alert-detail">{ *a.Detail }</span>
+					}
+				</div>
+			}
 			{ children... }
-		</div>
+		</main>
 
-		<footer class="p-4 text-center text-tertiary">
-			<a href="https://github.com/WPAMesh/mesh-mqtt-server" class="text-primary hover:underline">Github</a> | made by <a href="https://github.com/kabili207">kabili207</a> { "for" } <a href="https://www.wpamesh.com/">Western PA Mesh</a>
+		<footer class="site-footer">
+			<a href="https://github.com/WPAMesh/mesh-mqtt-server">GitHub</a> · made by <a href="https://github.com/kabili207">kabili207</a> { "for" } <a href="https://wpamesh.net/">WPAmesh</a>
 		</footer>
 	</div>
 }

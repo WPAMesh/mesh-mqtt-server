@@ -118,17 +118,23 @@ func (wr *WebRouter) nodesSSE(w http.ResponseWriter, r *http.Request) {
 	sendNodesUpdate := func() error {
 		nodes, meshcoreClients, observers, otherClients := wr.getNodesData(user, isAdmin, connectedOnly, validGatewayOnly)
 
-		// Render the template to a buffer
 		var buf bytes.Buffer
-		var comp templ.Component
 
-		if isAdmin {
-			comp = components.NodesTableContent(nodes, true)
-		} else {
-			comp = components.NodeGridContent(nodes)
+		// Regular users get the unified My connections list instead of the
+		// per-protocol tables admins see.
+		if !isAdmin {
+			rows := components.BuildConnectionRows(nodes, meshcoreClients, observers, otherClients, wr.getBridgeRows(user))
+			if err := components.ConnectionListContent(rows).Render(ctx, &buf); err != nil {
+				return err
+			}
+			if _, err := fmt.Fprintf(w, "event: connections-update\ndata: %s\n\n", escapeSSEData(buf.String())); err != nil {
+				return err
+			}
+			flusher.Flush()
+			return nil
 		}
 
-		if err := comp.Render(ctx, &buf); err != nil {
+		if err := components.NodesTableContent(nodes, true).Render(ctx, &buf); err != nil {
 			return err
 		}
 

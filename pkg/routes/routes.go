@@ -1,15 +1,12 @@
 package routes
 
 import (
-	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"io/fs"
 	"log/slog"
 	"net/http"
 	"sort"
-	"strings"
-	"time"
 
 	"github.com/gorilla/handlers"
 	"github.com/gorilla/mux"
@@ -21,7 +18,6 @@ import (
 	"github.com/kabili207/mesh-mqtt-server/pkg/hooks"
 	"github.com/kabili207/mesh-mqtt-server/pkg/models"
 	"github.com/kabili207/mesh-mqtt-server/pkg/store"
-	mccodec "github.com/kabili207/meshcore-go/core/codec"
 	meshtastic "github.com/kabili207/meshtastic-go/core"
 	pb "github.com/kabili207/meshtastic-go/core/proto"
 	"golang.org/x/oauth2"
@@ -202,7 +198,7 @@ func (wr *WebRouter) loginPage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	err = components.LoginPage().Render(r.Context(), w)
+	err = components.LoginPage(r.URL.Query().Get("error")).Render(r.Context(), w)
 	if err != nil {
 		slog.Error("error rendering login page", "error", err)
 		http.Error(w, "Error rendering page", 500)
@@ -217,7 +213,7 @@ func (wr *WebRouter) homePage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	nodes, meshcoreClients, _, otherClients := wr.getNodesData(user, false, true, false)
+	nodes, meshcoreClients, observers, otherClients := wr.getNodesData(user, false, true, false)
 
 	mqttConfig := wr.getTemplMqttConfig(r, user)
 	showOnboarding := user.PasswordHash == "" // Show onboarding if no password set
@@ -225,7 +221,9 @@ func (wr *WebRouter) homePage(w http.ResponseWriter, r *http.Request) {
 	pageData := components.MyNodesPageData{
 		Nodes:           nodes,
 		MeshCoreClients: meshcoreClients,
+		Observers:       observers,
 		OtherClients:    otherClients,
+		Bridges:         wr.getBridgeRows(user),
 		MqttConfig:      mqttConfig,
 		ShowOnboarding:  showOnboarding,
 		IsSuperuser:     user.IsSuperuser,
@@ -808,139 +806,6 @@ func truncatePosition(lat, lon float64, precisionBits uint8) (float64, float64) 
 	lonU := (uint32(lonI) & mask) + centerOffset
 
 	return float64(int32(latU)) * 1e-7, float64(int32(lonU)) * 1e-7
-}
-
-// MapNodeData is a lightweight node representation for the map endpoint
-type MapNodeData struct {
-	NodeID         string  `json:"node_id"`
-	ShortName      string  `json:"short_name"`
-	LongName       string  `json:"long_name"`
-	NodeColor      string  `json:"node_color"`
-	Latitude       float64 `json:"latitude"`
-	Longitude      float64 `json:"longitude"`
-	IsValidGateway bool    `json:"is_valid_gateway"`
-	IsConnected    bool    `json:"is_connected"`
-	NodeRole       string  `json:"node_role,omitempty"`
-	Source         string  `json:"source"`
-	UserDisplay    string  `json:"user_display,omitempty"`
-}
-
-func (wr *WebRouter) getMapData(w http.ResponseWriter, r *http.Request) {
-	session, _ := wr.getSession(r)
-	user, err := wr.getUser(session)
-	if err != nil || user == nil {
-		http.Error(w, "Unauthorized", http.StatusUnauthorized)
-		return
-	}
-	if !user.IsAdminOrAbove() {
-		http.Error(w, "Forbidden", http.StatusForbidden)
-		return
-	}
-
-	nodes, _, _, _ := wr.getNodesData(user, true, false, false)
-
-	mapNodes := []MapNodeData{}
-
-	cutoffDate := time.Now().Add(time.Hour * -24)
-
-	// Meshtastic nodes with location
-	for _, n := range nodes {
-		if n.Latitude == nil || n.Longitude == nil || n.LastSeen == nil {
-			continue
-		}
-		lastSeen, err := time.ParseInLocation("2006-01-02 15:04:05", *n.LastSeen, time.UTC)
-		if err != nil || cutoffDate.After(lastSeen) {
-			continue
-		}
-		mapNodes = append(mapNodes, MapNodeData{
-			NodeID:         n.NodeID,
-			ShortName:      n.ShortName,
-			LongName:       n.LongName,
-			NodeColor:      n.NodeColor,
-			Latitude:       *n.Latitude,
-			Longitude:      *n.Longitude,
-			IsValidGateway: n.IsValidGateway,
-			IsConnected:    n.IsConnected,
-			NodeRole:       n.NodeRole,
-			Source:         "meshtastic",
-			UserDisplay:    n.UserDisplay,
-		})
-	}
-
-	// Build set of connected MeshCore pubkeys from active MeshCore clients
-	connectedMCKeys := make(map[string]bool)
-	for _, c := range wr.MqttServer.GetAllClients() {
-		if c.IsMeshCoreClient {
-			c.RLock()
-			for k := range c.DirectMCNodes {
-				connectedMCKeys[k] = true
-			}
-			c.RUnlock()
-		}
-	}
-
-	// MeshCore direct-connect (gateway) nodes with location
-	mcNodes, err := wr.storage.MeshCoreNodes.GetAllNodes()
-	if err == nil {
-		for _, mc := range mcNodes {
-			if !mc.IsDirect || !mc.HasLocation() {
-				continue
-			}
-
-			if mc.LastSeen == nil || cutoffDate.After(*mc.LastSeen) {
-				continue
-			}
-
-			fullHex := strings.ToUpper(mc.GetMeshCoreID().String())
-			nodeID := fullHex[:8] + "..." + fullHex[len(fullHex)-8:]
-			lat, lon := *mc.Latitude, *mc.Longitude
-			lat, lon = truncatePosition(lat, lon, 14)
-			pubKeyHex := hex.EncodeToString(mc.PubKey)
-			var userDisplay string
-			if mc.UserID != nil {
-				userDisplay = wr.getUserDisplayByID(*mc.UserID)
-			}
-			mapNodes = append(mapNodes, MapNodeData{
-				NodeID:         nodeID,
-				ShortName:      mc.Name,
-				LongName:       mc.Name,
-				NodeColor:      "#6c757d",
-				Latitude:       lat,
-				Longitude:      lon,
-				IsValidGateway: true,
-				IsConnected:    connectedMCKeys[pubKeyHex],
-				NodeRole:       mccodec.NodeTypeName(uint8(mc.NodeType)),
-				Source:         "meshcore",
-				UserDisplay:    userDisplay,
-			})
-		}
-	}
-
-	w.Header().Set("Content-Type", "application/json")
-	json.NewEncoder(w).Encode(mapNodes)
-}
-
-func (wr *WebRouter) mapPage(w http.ResponseWriter, r *http.Request) {
-	session, _ := wr.getSession(r)
-	user, err := wr.getUser(session)
-	if err != nil || user == nil {
-		http.Redirect(w, r, "/login", http.StatusFound)
-		return
-	}
-	if !user.IsAdminOrAbove() {
-		http.Redirect(w, r, "/", http.StatusFound)
-		return
-	}
-
-	pageData := components.MapPageData{
-		IsSuperuser: user.IsSuperuser,
-		IsAdmin:     user.IsAdminOrAbove(),
-	}
-
-	if err := components.MapPage(pageData).Render(r.Context(), w); err != nil {
-		slog.Error("error rendering map page", "error", err)
-		http.Error(w, "Error rendering page", http.StatusInternalServerError)
-	}
 }
 
 func (wr *WebRouter) blockedNodesPage(w http.ResponseWriter, r *http.Request) {

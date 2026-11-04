@@ -4,8 +4,10 @@ templ Base(title string) {
 	<!DOCTYPE html>
 	<html lang="en">
 		<head>
+			<meta charset="utf-8"/>
 			<!-- Google Fonts -->
-			<link rel="stylesheet" href="https://fonts.googleapis.com/css?family=Roboto:300,300italic,700,700italic"/>
+			<link rel="preconnect" href="https://fonts.googleapis.com"/>
+			<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600;700&family=Barlow+Condensed:wght@600;700&display=swap"/>
 
 			<!-- Font Awesome -->
 			<link rel="stylesheet" href="https://use.fontawesome.com/releases/v5.8.1/css/all.css"/>
@@ -23,13 +25,14 @@ templ Base(title string) {
 			<link rel="stylesheet" href="/static/css/users.css"/>
 			<link rel="stylesheet" href="/static/css/blocked_nodes.css"/>
 			<link rel="stylesheet" href="/static/css/bridges.css"/>
+			<link rel="stylesheet" href="/static/css/theme.css"/>
 
 			<meta name="viewport" content="width=device-width, initial-scale=1"/>
-			<meta name="theme-color" content="#94b5eb"/>
+			<meta name="theme-color" content="#0f0f11"/>
 			<title>{ title }</title>
 		</head>
 		<body class="bg-mg-dark text-mg-light font-sans">
-			<div class="main container mx-auto px-4">
+			<div class="main">
 				{ children... }
 			</div>
 			<script src="/static/site.js"></script>
@@ -42,8 +45,10 @@ templ BaseLogin(title string) {
 	<!DOCTYPE html>
 	<html lang="en">
 		<head>
+			<meta charset="utf-8"/>
 			<!-- Google Fonts -->
-			<link rel="stylesheet" href="https://fonts.googleapis.com/css?family=Roboto:300,300italic,700,700italic"/>
+			<link rel="preconnect" href="https://fonts.googleapis.com"/>
+			<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600;700&family=Barlow+Condensed:wght@600;700&display=swap"/>
 
 			<!-- Font Awesome -->
 			<link rel="stylesheet" href="https://use.fontawesome.com/releases/v5.8.1/css/all.css"/>
@@ -52,13 +57,14 @@ templ BaseLogin(title string) {
 			<link rel="stylesheet" href="/static/css/utilities.css"/>
 			<link rel="stylesheet" href="/static/css/base.css"/>
 			<link rel="stylesheet" href="/static/css/forms.css"/>
+			<link rel="stylesheet" href="/static/css/theme.css"/>
 
 			<meta name="viewport" content="width=device-width, initial-scale=1"/>
-			<meta name="theme-color" content="#94b5eb"/>
+			<meta name="theme-color" content="#0f0f11"/>
 			<title>{ title }</title>
 		</head>
 		<body class="bg-mg-dark text-mg-light font-sans">
-			<div class="main container mx-auto px-4">
+			<div class="main">
 				{ children... }
 			</div>
 		</body>

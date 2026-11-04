@@ -1,0 +1,178 @@
+package components
+
+// ConnectionList is the unified list on My connections. Its body is replaced
+// over SSE by the "connections-update" event.
+templ ConnectionList(rows []ConnectionRow) {
+	<div class="conn-list">
+		<div class="conn-list__head" aria-hidden="true">
+			<span>Connection</span>
+			<span>Type</span>
+			<span>Status</span>
+			<span>Address</span>
+			<span></span>
+		</div>
+		<div id="connection-list">
+			@ConnectionListContent(rows)
+		</div>
+	</div>
+}
+
+templ ConnectionListContent(rows []ConnectionRow) {
+	if len(rows) == 0 {
+		<p class="conn-empty">Nothing is connected with your login right now. Use <strong>Add connection</strong> to set something up.</p>
+	}
+	for _, row := range rows {
+		<details class="conn" data-conn-id={ row.ID } data-kind={ row.Kind } data-tone={ row.Tone }>
+			<summary>
+				<span class="conn__who">
+					<span class={ "chip " + row.ChipClass }>{ row.ChipLabel }</span>
+					<span class="min-w-0">
+						<span class="conn__name">{ row.Name }</span>
+						if row.Ident != "" {
+							<span class="conn__ident">{ row.Ident }</span>
+						}
+					</span>
+				</span>
+				<span class="conn__type">{ row.TypeLabel }</span>
+				<span class={ "conn__status tone-" + row.Tone }><span aria-hidden="true">{ row.StatusIcon() } </span>{ row.Status }</span>
+				<span class="conn__address">{ row.Address }</span>
+				<span class="conn__chevron" aria-hidden="true">
+					<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"></path></svg>
+				</span>
+			</summary>
+			<div class="conn__body">
+				if len(row.Problems) > 0 || row.ProblemTitle != "" {
+					<div class="conn__note" role="note">
+						<strong>{ row.ProblemTitle }</strong>
+						if len(row.Problems) > 0 {
+							<ul>
+								for _, p := range row.Problems {
+									<li>{ p }</li>
+								}
+							</ul>
+						}
+					</div>
+				}
+				if row.Note != "" {
+					<p class="conn__note conn__note--info">{ row.Note }</p>
+				}
+				if len(row.Facts) > 0 {
+					<dl class="facts">
+						for _, f := range row.Facts {
+							<div class="fact">
+								<dt>{ f.Label }</dt>
+								if f.Mono {
+									<dd class="mono">{ f.Value }</dd>
+								} else {
+									<dd>{ f.Value }</dd>
+								}
+							</div>
+						}
+					</dl>
+				}
+				if len(row.Checks) > 0 {
+					<div class="checks">
+						for _, c := range row.Checks {
+							if c.OK {
+								<span class="check check--ok"><span aria-hidden="true">✓</span>{ c.Label }</span>
+							} else {
+								<span class="check check--bad"><span aria-hidden="true">✗</span>{ c.Label }<span class="visually-hidden"> failing</span></span>
+							}
+						}
+					</div>
+				}
+				if row.HasActions() {
+					<div class="conn__actions">
+						if row.IsMeshtastic {
+							<button type="button" class="button button--small" onclick="openOnboarding(2)">Setup instructions</button>
+						}
+						if row.BridgeID != 0 {
+							<button type="button" class="button button--small" data-bridge-action="reset-password" data-bridge-id={ intToStr(row.BridgeID) } data-bridge-name={ row.Name }>New password</button>
+							<button type="button" class="button button--small button--danger" data-bridge-action="delete" data-bridge-id={ intToStr(row.BridgeID) } data-bridge-name={ row.Name }>Delete bridge</button>
+						}
+					</div>
+				}
+			</div>
+		</details>
+	}
+}
+
+templ copyRow(label, value string) {
+	<div class="copy-row">
+		<div class="copy-row__label">{ label }</div>
+		<div class="copy-row__box">
+			<code>{ value }</code>
+			<button type="button" class="button button--small" aria-label={ "Copy " + label } onclick={ copyToClipboardJS(value) }>Copy</button>
+		</div>
+	</div>
+}
+
+// ConnectionsPage is the logged-in home page ("My connections").
+templ ConnectionsPage(data MyNodesPageData) {
+	<div class="page-head">
+		<div>
+			<h1>My connections</h1>
+			<p class="page-head__summary" id="conn-summary" aria-live="polite"></p>
+		</div>
+		<details class="menu" id="add-connection-menu">
+			<summary class="button button--gold">
+				<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"></path></svg>
+				Add connection
+			</summary>
+			<div class="menu__panel">
+				<a class="menu__item" href="#connect-help">
+					<span class="chip chip--mc">MC</span>
+					<span><strong>MeshCore observer or bridge</strong><small>Use your MQTT login with the settings below</small></span>
+				</a>
+				<button type="button" class="menu__item" onclick="document.getElementById('add-connection-menu').open = false; openOnboarding(2)">
+					<span class="chip chip--mt">MT</span>
+					<span><strong>Meshtastic gateway</strong><small>Step-by-step device settings</small></span>
+				</button>
+				<button type="button" class="menu__item" data-bridge-action="open-request" onclick="document.getElementById('add-connection-menu').open = false">
+					<span class="chip chip--br">BR</span>
+					<span><strong>Broker bridge</strong><small>Forward from your own MQTT broker · needs approval</small></span>
+				</button>
+			</div>
+		</details>
+	</div>
+
+	<div class="connections-layout">
+		<div class="connections-main">
+			<div class="list-controls">
+			<div class="pills" role="group" aria-label="Filter connections">
+				<button type="button" class="pill" data-conn-filter="all" aria-pressed="true">All</button>
+				<button type="button" class="pill" data-conn-filter="mc" aria-pressed="false">MeshCore</button>
+				<button type="button" class="pill" data-conn-filter="mt" aria-pressed="false">Meshtastic</button>
+				<button type="button" class="pill" data-conn-filter="bridge" aria-pressed="false">Bridges</button>
+				<button type="button" class="pill" data-conn-filter="other" aria-pressed="false">Other</button>
+			</div>
+			<label class="toggle-label text-sm">
+				Hide offline
+				<input type="checkbox" id="filter-connected" name="filter-connected" class="toggle-checkbox" checked/>
+				<span class="toggle-switch"></span>
+			</label>
+			</div>
+			@ConnectionList(BuildConnectionRows(data.Nodes, data.MeshCoreClients, data.Observers, data.OtherClients, data.Bridges))
+		</div>
+
+		<aside class="connections-aside">
+			if data.MqttConfig != nil {
+				<section class="panel" aria-labelledby="login-heading">
+					<h2 id="login-heading">Your MQTT login</h2>
+					@copyRow("Server", data.MqttConfig.ServerAddress)
+					@copyRow("Username", data.MqttConfig.Username)
+					<button type="button" class="button w-full" onclick="openOnboarding(1)">Change password</button>
+				</section>
+				<section class="panel" id="connect-help" aria-labelledby="help-heading">
+					<h2 id="help-heading">What can I connect?</h2>
+					<ul class="help-list">
+						<li><strong style="color: var(--wpa-mc)">MeshCore observer</strong> — share what your radio hears. Log in with the details above and publish under <code>meshcore/&lt;region&gt;/&lt;public key&gt;/</code>.</li>
+						<li><strong style="color: var(--wpa-mc)">MeshCore bridge</strong> — link a companion or room server with the same login.</li>
+						<li><strong style="color: var(--wpa-mt)">Meshtastic gateway</strong> — uplink and downlink for isolated areas. <button type="button" class="link-button" onclick="openOnboarding(2)">Device settings</button></li>
+						<li><strong style="color: var(--wpa-br)">Broker bridge</strong> — forward from your own MQTT broker. <button type="button" class="link-button" data-bridge-action="open-request">Request one</button></li>
+					</ul>
+				</section>
+			}
+		</aside>
+	</div>
+}

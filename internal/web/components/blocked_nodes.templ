@@ -10,6 +10,7 @@ func blockedNodesToJSON(nodes []BlockedNodeRowData) string {
 templ BlockedNodesPage(data BlockedNodesPageData) {
 	@Base("Blocked Nodes - WPAmesh") {
 		@Layout(LayoutProps{
+			Active:         PageBlocked,
 			IsSuperuser:    data.IsSuperuser,
 			IsAdmin:        data.IsAdmin,
 			ShowSetupGuide: false,

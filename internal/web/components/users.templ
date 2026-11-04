@@ -26,6 +26,7 @@ func usersToJSON(users []UserRowData) string {
 templ UsersPage(data UsersPageData) {
 	@Base("User Management - WPAmesh") {
 		@Layout(LayoutProps{
+			Active:         PageUsers,
 			IsSuperuser:    data.IsSuperuser,
 			IsAdmin:        data.IsAdmin,
 			ShowSetupGuide: false,

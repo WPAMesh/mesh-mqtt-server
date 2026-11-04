@@ -15,33 +15,10 @@ func bridgeKindsJSON() string {
 	return string(data)
 }
 
-// MyBridgesSection lists the user's bridge credentials on the My Nodes page.
-templ MyBridgesSection(serverAddress string) {
-	<div id="my-bridges-section" data-server={ serverAddress }>
-		<div class="table-controls mt-6">
-			<h3>Bridges</h3>
-			<button class="btn btn-primary" data-bridge-action="open-request">Request Bridge</button>
-		</div>
-		<p class="text-tertiary text-sm mb-4">
-			A bridge lets your own MQTT broker forward Meshtastic gateway, MeshCore bridge, or MeshCore observer traffic here.
-			Each bridge gets its own login and needs admin approval before it can connect.
-		</p>
-		<table class="table--responsive" id="my-bridges-table">
-			<thead>
-				<tr>
-					<th>Name</th>
-					<th>Username</th>
-					<th>Requested</th>
-					<th>Status</th>
-					<th>Connections</th>
-					<th>Actions</th>
-				</tr>
-			</thead>
-			<tbody id="my-bridges-tbody">
-				<tr><td colspan="6" class="loading-message">Loading...</td></tr>
-			</tbody>
-		</table>
-	</div>
+// BridgeModals holds the request and credentials dialogs for a user's own
+// bridges. The bridges themselves are listed on My connections.
+templ BridgeModals(serverAddress string) {
+	<div id="my-bridges-section" data-server={ serverAddress } hidden></div>
 
 	<div id="bridge-request-modal" class="modal-overlay">
 		<div class="modal-content bridge-modal-content">
@@ -113,6 +90,7 @@ templ MyBridgesSection(serverAddress string) {
 templ BridgesPage(data BridgesPageData) {
 	@Base("Bridges - WPAmesh") {
 		@Layout(LayoutProps{
+			Active:         PageBridges,
 			IsSuperuser:    data.IsSuperuser,
 			IsAdmin:        data.IsAdmin,
 			ShowSetupGuide: false,

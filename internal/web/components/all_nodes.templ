@@ -3,6 +3,7 @@ package components
 templ AllNodesPage(data AllNodesPageData) {
 	@Base("All Nodes - WPAmesh") {
 		@Layout(LayoutProps{
+			Active:         PageAllNodes,
 			IsSuperuser:    data.IsSuperuser,
 			IsAdmin:        data.IsAdmin,
 			ShowSetupGuide: false,

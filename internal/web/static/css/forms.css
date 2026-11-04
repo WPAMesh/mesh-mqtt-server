@@ -24,7 +24,8 @@
   &.btn-primary {
     background: var(--mg-color-primary);
     border-color: var(--mg-color-primary);
-    color: white;
+    color: var(--wpa-on-gold);
+    font-weight: 700;
 
     &:hover {
       opacity: 0.9;
@@ -75,10 +76,20 @@
   gap: 0.5rem;
   cursor: pointer;
   user-select: none;
+  position: relative;
 }
 
 .toggle-checkbox {
-  display: none;
+  /* Visually hidden but still focusable, so the toggle works from a keyboard */
+  position: absolute;
+  opacity: 0;
+  width: 1px;
+  height: 1px;
+
+  &:focus-visible + .toggle-switch {
+    outline: 2px solid var(--mg-color-primary);
+    outline-offset: 2px;
+  }
 
   &:checked + .toggle-switch {
     background: var(--mg-color-primary);

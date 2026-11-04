@@ -137,7 +137,7 @@ func (h *MeshCoreObserverHook) CheckACL(cd *models.ClientDetails, cl *mqtt.Clien
 		if strings.HasPrefix(topic, prefix) {
 			return true, true
 		}
-		h.Log.Debug("observer client denied access to non-observer topic",
+		h.Log.Info("observer client denied access to non-observer topic",
 			"client", cd.ClientID, "topic", topic)
 		return true, false
 	}
@@ -146,7 +146,7 @@ func (h *MeshCoreObserverHook) CheckACL(cd *models.ClientDetails, cl *mqtt.Clien
 	// {prefix}/{IATA}/{PUBKEY}/{packets,status}. They may not write it.
 	if isObserverFeedTopic(topic, prefix) {
 		if write {
-			h.Log.Debug("non-observer client denied write to observer feed",
+			h.Log.Info("non-observer client denied write to observer feed",
 				"client", cd.ClientID, "topic", topic)
 			return true, false
 		}

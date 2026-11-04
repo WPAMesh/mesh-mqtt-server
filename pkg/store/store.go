@@ -23,19 +23,21 @@ type Stores struct {
 	MeshCoreNodes  MeshCoreNodeStore
 	BlockedNodes   BlockedNodeStore
 	Bridges        BridgeStore
+	ObserverClaims ObserverClaimStore
 	db             *sqlx.DB
 }
 
 // New create all the stores
 func New(dbconn *sqlx.DB) (*Stores, error) {
 	return &Stores{
-		db:            dbconn,
-		Users:         NewUsers(dbconn),
-		OAuthTokens:   NewOAuthTokens(dbconn),
-		NodeDB:        NewNodeDB(dbconn),
-		MeshCoreNodes: NewMeshCoreNodeDB(dbconn),
-		BlockedNodes:  NewBlockedNodeStore(dbconn),
-		Bridges:       NewBridgeStore(dbconn),
+		db:             dbconn,
+		Users:          NewUsers(dbconn),
+		OAuthTokens:    NewOAuthTokens(dbconn),
+		NodeDB:         NewNodeDB(dbconn),
+		MeshCoreNodes:  NewMeshCoreNodeDB(dbconn),
+		BlockedNodes:   NewBlockedNodeStore(dbconn),
+		Bridges:        NewBridgeStore(dbconn),
+		ObserverClaims: NewObserverClaimStore(dbconn),
 	}, nil
 }
 

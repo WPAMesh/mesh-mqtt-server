@@ -167,6 +167,10 @@ func (wr *WebRouter) handleRequests(listenAddr string) error {
 	myRouter.HandleFunc("/api/bridges/{id}", wr.updateBridge).Methods("PUT")
 	myRouter.HandleFunc("/api/bridges/{id}", wr.deleteBridge).Methods("DELETE")
 	myRouter.HandleFunc("/api/bridges/{id}/password", wr.resetBridgePassword).Methods("POST")
+	myRouter.HandleFunc("/api/observer-claims", wr.getPendingObserverClaims).Methods("GET")
+	myRouter.HandleFunc("/api/observer-claims", wr.createObserverClaim).Methods("POST")
+	myRouter.HandleFunc("/api/observer-claims/{id}", wr.deleteObserverClaim).Methods("DELETE")
+	myRouter.HandleFunc("/api/observer-claims/{id}/confirm", wr.confirmObserverClaim).Methods("POST")
 	myRouter.HandleFunc("/map", wr.mapPage)
 	myRouter.HandleFunc("/auth/logout", wr.userLogoutHandler)
 	myRouter.HandleFunc("/auth/discord/login", wr.discordLoginHandler)
@@ -334,6 +338,12 @@ func (wr *WebRouter) getTemplMqttConfig(r *http.Request, user *models.User) *com
 		}
 	}
 
+	mc := wr.config.MeshCore
+	observerPrefix := mc.Observer.TopicPrefix
+	if observerPrefix == "" {
+		observerPrefix = "meshcore"
+	}
+
 	url := r.URL
 	url.Host = r.Host
 	return &components.MqttConfigData{
@@ -343,6 +353,16 @@ func (wr *WebRouter) getTemplMqttConfig(r *http.Request, user *models.User) *com
 		RootTopic:     wr.config.MeshSettings.MqttRoot,
 		GatewayTopic:  wr.config.MeshSettings.MqttRoot + "/Gateway",
 		Channels:      channels,
+		MqttPort:      "1883",
+		HasPassword:   user.PasswordHash != "",
+
+		MeshCoreEnabled:   mc.Enabled,
+		MeshCoreTopic:     meshCoreBridgeTopic(mc),
+		NeedsBridgeSecret: mc.BridgeSecret != "",
+
+		ObserverEnabled:     mc.Observer.Enabled,
+		ObserverTopicPrefix: observerPrefix,
+		ObserverAudience:    mc.Observer.RequireAudience,
 	}
 }
 
@@ -993,4 +1013,18 @@ func (wr *WebRouter) unblockNode(w http.ResponseWriter, r *http.Request) {
 		"success": true,
 		"message": "Node unblocked successfully",
 	})
+}
+
+// meshCoreBridgeTopic is the topic MeshCore bridge firmware should publish to,
+// following the same precedence as MeshCoreHook.
+func meshCoreBridgeTopic(mc config.MeshCoreSettings) string {
+	switch {
+	case mc.BridgeTopic != "":
+		return mc.BridgeTopic
+	case mc.Topic != "":
+		return mc.Topic
+	case mc.TopicPrefix != "":
+		return mc.TopicPrefix + "/<mesh id>"
+	}
+	return "meshcore/<mesh id>"
 }

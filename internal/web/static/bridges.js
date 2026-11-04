@@ -213,6 +213,55 @@
     }
   }
 
+  // ---- Admin: observer claims ----
+
+  async function loadObserverClaims() {
+    const tbody = document.getElementById('admin-claims-tbody');
+    if (!tbody) return;
+    try {
+      const response = await fetch('/api/observer-claims');
+      if (!response.ok) throw new Error(await response.text());
+      const claims = (await response.json()).claims;
+      renderRows(tbody, claims.map(c => {
+        const approve = el('button', {
+          className: 'btn btn-sm btn-primary', 'data-claim-admin': 'confirm', 'data-claim-id': String(c.id), text: 'Approve',
+        });
+        if (c.linked_to) approve.disabled = true;
+        return el('tr', {}, [
+          cell('Observer', [
+            el('div', { text: c.observer_name || 'Unnamed observer' }),
+            el('code', { className: 'text-sm', text: c.pub_key }),
+            c.linked_to ? el('div', { className: 'text-sm text-tertiary', text: 'Already linked to ' + c.linked_to }) : null,
+          ]),
+          cell('Claimed by', [c.owner]),
+          cell('Claimed from', [el('code', { text: c.claim_ip || 'unknown' })]),
+          cell('Observer IPs', c.observer_ips.length
+            ? c.observer_ips.map(ip => el('div', {}, [el('code', { text: ip })]))
+            : [el('em', { className: 'text-tertiary', text: 'Not connected' })]),
+          cell('Claimed', [c.created]),
+          cell('Actions', [
+            approve,
+            el('button', { className: 'btn btn-sm btn-danger', 'data-claim-admin': 'reject', 'data-claim-id': String(c.id), text: 'Reject' }),
+          ]),
+        ]);
+      }), 6, 'No pending claims');
+    } catch (error) {
+      console.error('Error loading observer claims:', error);
+      renderRows(tbody, [], 6, 'Error loading observer claims');
+    }
+  }
+
+  async function reviewClaim(action, id) {
+    if (action === 'reject' && !confirm('Reject this observer claim?')) return;
+    try {
+      if (action === 'confirm') await request('POST', '/api/observer-claims/' + id + '/confirm');
+      else await request('DELETE', '/api/observer-claims/' + id);
+      loadObserverClaims();
+    } catch (error) {
+      alert('Failed to update claim: ' + error.message);
+    }
+  }
+
   // ---- Shared ----
 
   async function deleteBridge(id, name) {
@@ -227,6 +276,11 @@
   }
 
   document.addEventListener('click', function (event) {
+    const claim = event.target.closest('[data-claim-admin]');
+    if (claim) {
+      reviewClaim(claim.dataset.claimAdmin, claim.dataset.claimId);
+      return;
+    }
     const target = event.target.closest('[data-bridge-action]');
     if (!target) return;
     const { bridgeAction, bridgeId, bridgeName } = target.dataset;
@@ -258,5 +312,6 @@
   document.addEventListener('DOMContentLoaded', function () {
     loadMyBridges();
     loadAllBridges();
+    loadObserverClaims();
   });
 })();

@@ -1,0 +1,263 @@
+package components
+
+import "strconv"
+
+// SetupModal is the "Add a connection" flow: pick a type, then a few short
+// steps for that type. setup.js decides which steps each type shows.
+templ SetupModal(cfg *MqttConfigData, openOnLoad bool) {
+	<div
+		id="setup-modal"
+		class={ templ.KV("modal-overlay", true), templ.KV("opened", openOnLoad) }
+		data-has-password={ strconv.FormatBool(cfg.HasPassword) }
+	>
+		<div class="modal-content setup" role="dialog" aria-modal="true" aria-labelledby="setup-title">
+			<button type="button" class="modal-close" aria-label="Close" onclick="closeSetup()">&times;</button>
+			<div class="setup__head">
+				<h2 id="setup-title">Add a connection</h2>
+				<p class="setup__progress" id="setup-progress" aria-live="polite">Step 1</p>
+				<div class="setup__bar" aria-hidden="true"><div class="setup__bar-fill" id="setup-bar"></div></div>
+			</div>
+
+			@setupTypeStep(cfg)
+			@setupPasswordStep()
+			if cfg.ObserverEnabled {
+				@setupObserverSettings(cfg)
+				@setupObserverLink()
+			}
+			if cfg.MeshCoreEnabled {
+				@setupMeshCoreSettings(cfg)
+				@setupMeshCoreWait()
+			}
+			@setupMeshtasticMqtt(cfg)
+			@setupMeshtasticRole(cfg)
+			@setupMeshtasticRadio(cfg)
+
+			<div class="setup__nav" id="setup-nav">
+				<button type="button" class="button" id="setup-back" onclick="setupBack()">Back</button>
+				<button type="button" class="button button--gold" id="setup-next" onclick="setupNext()">Next</button>
+				<button type="button" class="button button--gold" id="setup-done" onclick="closeSetup()">Done</button>
+			</div>
+		</div>
+	</div>
+}
+
+templ setupTypeCard(kind, chipClass, chipLabel, title, blurb string) {
+	<button type="button" class="type-card" data-setup-type={ kind }>
+		<span class={ "chip " + chipClass }>{ chipLabel }</span>
+		<span class="type-card__text">
+			<strong>{ title }</strong>
+			<small>{ blurb }</small>
+		</span>
+	</button>
+}
+
+templ setupTypeStep(cfg *MqttConfigData) {
+	<section class="setup__step" data-step="type">
+		<h3>What are you connecting?</h3>
+		<div class="type-grid">
+			if cfg.ObserverEnabled {
+				@setupTypeCard("observer", "chip--mc", "MC", "MeshCore observer", "Shares what your radio hears with the map and other tools. Logs in with its own key.")
+			}
+			if cfg.MeshCoreEnabled {
+				@setupTypeCard("mc-bridge", "chip--mc", "MC", "MeshCore bridge", "Links a companion or room server to the mesh over MQTT, using your login.")
+			}
+			@setupTypeCard("mt", "chip--mt", "MT", "Meshtastic gateway", "Uplink and downlink for a Meshtastic node, using your login.")
+			@setupTypeCard("broker", "chip--br", "BR", "Broker bridge", "Forwards traffic from your own MQTT broker. Needs admin approval.")
+		</div>
+	</section>
+}
+
+templ setupPasswordStep() {
+	<section class="setup__step" data-step="password" hidden>
+		<h3>Set your MQTT password</h3>
+		<p>Your devices log in with your username and this password. Use at least 8 characters.</p>
+		@passwordFields("setup")
+	</section>
+}
+
+// passwordFields is shared by the setup flow and the change-password dialog.
+// setup.js finds the inputs by prefix.
+templ passwordFields(prefix string) {
+	<div class="setup__fields">
+		<label class="setup__label" for={ prefix + "-password" }>New password</label>
+		<input type="password" id={ prefix + "-password" } class="input-field" autocomplete="new-password" minlength="8"/>
+		<label class="setup__label" for={ prefix + "-password-confirm" }>Confirm password</label>
+		<input type="password" id={ prefix + "-password-confirm" } class="input-field" autocomplete="new-password" minlength="8"/>
+		<p class="setup__msg" id={ prefix + "-password-msg" } role="status"></p>
+	</div>
+}
+
+templ infoRow(label, value string) {
+	<div class="fact">
+		<dt>{ label }</dt>
+		<dd>{ value }</dd>
+	</div>
+}
+
+templ monoRow(label, value string) {
+	<div class="fact">
+		<dt>{ label }</dt>
+		<dd class="mono">{ value }</dd>
+	</div>
+}
+
+templ waitLine(id, text string) {
+	<p class="setup__wait" id={ id } data-state="waiting" role="status">
+		<span class="setup__wait-icon" aria-hidden="true"></span>
+		<span class="setup__wait-text">{ text }</span>
+	</p>
+}
+
+templ setupObserverSettings(cfg *MqttConfigData) {
+	<section class="setup__step" data-step="observer-settings" hidden>
+		<h3>Observer MQTT settings</h3>
+		<p>Enter these in your observer software's MQTT settings.</p>
+		@copyRow("Server", cfg.ServerAddress)
+		@copyRow("Port", cfg.MqttPort)
+		@copyRow("Topic prefix", cfg.ObserverTopicPrefix)
+		if cfg.ObserverAudience != "" {
+			@copyRow("Token audience", cfg.ObserverAudience)
+		}
+		<dl class="facts">
+			@infoRow("Region", "IATA code of your nearest airport, like PIT")
+			@monoRow("Topics", cfg.ObserverTopicPrefix+"/<region>/<public key>/{status,packets}")
+		</dl>
+		<p class="conn__note conn__note--info">
+			Observers don't use your username or password. They log in as <code>v1_</code> plus their public key, with a token signed by their private key. Your observer software handles that.
+		</p>
+	</section>
+}
+
+templ setupObserverLink() {
+	<section class="setup__step" data-step="observer-link" hidden>
+		<h3>Link it to your account</h3>
+		<p>Paste your observer's public key so it shows up under My connections. It's 64 hex characters, the same key that's in its MQTT username.</p>
+		<div class="setup__fields">
+			<label class="setup__label" for="observer-key">Public key</label>
+			<div class="setup__inline">
+				<input type="text" id="observer-key" class="input-field mono" autocomplete="off" spellcheck="false" placeholder="v1_… or 64 hex characters"/>
+				<button type="button" class="button" id="observer-link-btn" onclick="linkObserver()">Link</button>
+			</div>
+			<p class="setup__msg" id="observer-key-msg" role="status"></p>
+		</div>
+		<div id="observer-wait-wrap" hidden>
+			@waitLine("observer-wait", "Waiting for your observer to connect…")
+		</div>
+		<p class="setup__hint">
+			It's linked straight away if it connects from the same internet connection as this browser. Otherwise an admin will check it first.
+		</p>
+	</section>
+}
+
+templ setupMeshCoreSettings(cfg *MqttConfigData) {
+	<section class="setup__step" data-step="mc-settings" hidden>
+		<h3>Bridge MQTT settings</h3>
+		<p>Enter these in your bridge firmware or meshcore-go settings.</p>
+		@copyRow("Server", cfg.ServerAddress)
+		@copyRow("Port", cfg.MqttPort)
+		@copyRow("Username", cfg.Username)
+		@copyRow("Topic", cfg.MeshCoreTopic)
+		<dl class="facts">
+			@infoRow("Password", "Your MQTT password")
+			@infoRow("Client ID", "Must start with mc-bridge- or mc-br-")
+		</dl>
+		<p class="setup__hint">
+			EastMesh firmware names itself <code>mc-br-…</code> already. With meshcore-go, pick something like <code>mc-bridge-home</code>.
+		</p>
+		if cfg.NeedsBridgeSecret {
+			<p class="conn__note conn__note--info">
+				This server uses a bridge secret. Ask an admin on the PghMesh Discord and set it as the firmware's <code>bridge.secret</code>. Without it the server can't read your packets.
+			</p>
+		}
+	</section>
+}
+
+templ setupMeshCoreWait() {
+	<section class="setup__step" data-step="mc-wait" hidden>
+		<h3>Connect your bridge</h3>
+		<p>Save the settings on your device and let it connect. This page updates by itself.</p>
+		@waitLine("mc-wait", "Waiting for your bridge to connect…")
+		<p class="setup__hint">Once it's connected, send an advert so it shows up with its node name.</p>
+	</section>
+}
+
+templ setupMeshtasticMqtt(cfg *MqttConfigData) {
+	<section class="setup__step" data-step="mt-mqtt" hidden>
+		<h3>MQTT module</h3>
+		<p>In the Meshtastic app, open the MQTT module settings.</p>
+		@copyRow("Server", cfg.ServerAddress)
+		@copyRow("Username", cfg.Username)
+		<dl class="facts">
+			@infoRow("Password", "Your MQTT password")
+			@infoRow("MQTT", "Enabled")
+			@infoRow("Encryption", "Enabled")
+			@infoRow("TLS", "Disabled")
+			@infoRow("JSON", "Disabled")
+		</dl>
+	</section>
+}
+
+templ setupMeshtasticRole(cfg *MqttConfigData) {
+	<section class="setup__step" data-step="mt-role" hidden>
+		<h3>Root topic</h3>
+		<p>Pick the one that fits your node, then use its topic as the MQTT root topic.</p>
+		<div class="topic-selection">
+			<label class="topic-radio-option">
+				<input type="radio" name="node-role" value="standard" checked onchange="updateTopicSelection('standard')"/>
+				<div class="topic-radio-content">
+					<div class="topic-radio-header"><h4>Standard node</h4></div>
+					<p class="topic-radio-description">Mobile, or within RF range of other mesh nodes. Most nodes.</p>
+				</div>
+			</label>
+			<label class="topic-radio-option">
+				<input type="radio" name="node-role" value="gateway" onchange="updateTopicSelection('gateway')"/>
+				<div class="topic-radio-content">
+					<div class="topic-radio-header"><h4>Gateway</h4></div>
+					<p class="topic-radio-description">Fixed location with steady power and internet, linking an isolated area to the mesh. Must pass gateway checks, or its traffic is moved to the standard topic.</p>
+				</div>
+			</label>
+		</div>
+		<div class="copy-row">
+			<div class="copy-row__label">Root topic</div>
+			<div class="copy-row__box">
+				<code id="selected-topic">{ cfg.RootTopic }</code>
+				<button type="button" class="button button--small" aria-label="Copy root topic" onclick="copySelectedTopic()">Copy</button>
+			</div>
+		</div>
+	</section>
+}
+
+templ setupMeshtasticRadio(cfg *MqttConfigData) {
+	<section class="setup__step" data-step="mt-radio" hidden>
+		<h3>LoRa and channels</h3>
+		<dl class="facts">
+			@infoRow("OK to MQTT", "Enabled")
+			@infoRow("Ignore MQTT", "Disabled")
+			@infoRow("Hop limit", "5 (recommended)")
+		</dl>
+		<p>Add these channels, with uplink and downlink both enabled:</p>
+		for _, ch := range cfg.Channels {
+			if ch.Export {
+				@copyRow(ch.Name+" PSK", ch.PSK)
+			}
+		}
+	</section>
+}
+
+// PasswordDialog changes the user's MQTT password outside the setup flow.
+templ PasswordDialog() {
+	<div id="password-modal" class="modal-overlay">
+		<div class="modal-content setup setup--narrow" role="dialog" aria-modal="true" aria-labelledby="password-title">
+			<button type="button" class="modal-close" aria-label="Close" onclick="closePasswordDialog()">&times;</button>
+			<div class="setup__head">
+				<h2 id="password-title">Change password</h2>
+			</div>
+			<p>Anything still using the old password will need the new one the next time it connects.</p>
+			@passwordFields("change")
+			<div class="setup__nav">
+				<button type="button" class="button" onclick="closePasswordDialog()">Cancel</button>
+				<button type="button" class="button button--gold" id="change-password-save" onclick="saveNewPassword()">Save</button>
+			</div>
+		</div>
+	</div>
+}

@@ -47,3 +47,21 @@ func TestBuildConnectionRowsStatuses(t *testing.T) {
 		t.Error("offline node should not show gateway checks")
 	}
 }
+
+func TestObserverRowClaims(t *testing.T) {
+	pending := observerRow(ObserverClientData{PubKey: "BB", Address: "203.0.113.5", IsConnected: true, Pending: true, ClaimID: 3})
+	if pending.Tone != ToneWarn || pending.Status != "Awaiting approval" {
+		t.Errorf("pending claim = {%s %q}, want warn / Awaiting approval", pending.Tone, pending.Status)
+	}
+	if pending.Address != "—" {
+		t.Errorf("pending claim leaked address %q", pending.Address)
+	}
+	if !pending.HasActions() {
+		t.Error("claimed observer should offer a remove action")
+	}
+
+	offline := observerRow(ObserverClientData{PubKey: "CC", ClaimID: 4})
+	if offline.Tone != ToneOff || offline.Status != "Offline" {
+		t.Errorf("offline claimed observer = {%s %q}, want off / Offline", offline.Tone, offline.Status)
+	}
+}

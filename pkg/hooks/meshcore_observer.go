@@ -2,6 +2,7 @@ package hooks
 
 import (
 	"bytes"
+	"crypto/ed25519"
 	"encoding/hex"
 	"encoding/json"
 	"log/slog"
@@ -115,6 +116,8 @@ func (h *MeshCoreObserverHook) AuthenticateObserver(cl *mqtt.Client, username, p
 		return nil
 	}
 
+	h.confirmClaimByIP(pubKey, cl.Net.Remote)
+
 	return &models.ClientDetails{
 		MqttUserName:       username,
 		ClientID:           cl.ID,
@@ -123,6 +126,25 @@ func (h *MeshCoreObserverHook) AuthenticateObserver(cl *mqtt.Client, username, p
 		IsMeshCoreObserver: true,
 		ObserverPubKey:     append([]byte(nil), pubKey...),
 		OkToMqttViolations: models.NewOkToMqttWindow(10 * time.Minute),
+	}
+}
+
+// confirmClaimByIP confirms a member's pending claim on this observer when the
+// observer connects from the same IP the claim was made from. This runs before
+// the client is stored, so the change notification that follows already sees
+// the confirmed claim.
+func (h *MeshCoreObserverHook) confirmClaimByIP(pubKey ed25519.PublicKey, remote string) {
+	if h.config.Storage == nil || h.config.Storage.ObserverClaims == nil {
+		return
+	}
+	key := strings.ToUpper(hex.EncodeToString(pubKey))
+	ok, err := h.config.Storage.ObserverClaims.ConfirmByIP(key, util.HostIP(remote))
+	if err != nil {
+		h.Log.Error("failed to check observer claims", "pub_key", key, "error", err)
+		return
+	}
+	if ok {
+		h.Log.Info("observer claim confirmed by IP match", "pub_key", key)
 	}
 }
 

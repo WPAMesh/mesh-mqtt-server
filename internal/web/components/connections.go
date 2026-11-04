@@ -64,13 +64,18 @@ type ConnectionRow struct {
 	// Note is neutral guidance shown at the top of the detail panel.
 	Note string
 
-	// Set for Meshtastic rows (setup button) and bridge rows (actions).
+	// Set for Meshtastic rows (setup button), bridge rows and claimed
+	// observers (actions).
 	IsMeshtastic bool
 	BridgeID     int
+	ClaimID      int
+	// Online is only set on claimed observers, where a pending claim hides
+	// the address. The setup flow reads it.
+	Online bool
 }
 
 func (r ConnectionRow) HasActions() bool {
-	return r.IsMeshtastic || r.BridgeID != 0
+	return r.IsMeshtastic || r.BridgeID != 0 || r.ClaimID != 0
 }
 
 func (r ConnectionRow) StatusIcon() string {
@@ -209,21 +214,39 @@ func observerRow(o ObserverClientData) ConnectionRow {
 		Ident:     observerShortKey(o.PubKey),
 		TypeLabel: "MeshCore observer",
 		Address:   orDash(o.Address),
+		ClaimID:   o.ClaimID,
+		Online:    o.ClaimID != 0 && o.IsConnected,
 	}
 	if row.Name == "" {
 		row.Name = "Unnamed observer"
 	}
-	if o.IsConnected {
+	switch {
+	case o.Pending:
+		row.Address = "—"
+		row.Status, row.Tone = "Awaiting approval", ToneWarn
+		if o.IsConnected {
+			row.ProblemTitle = "Your observer is online, but from a different internet connection than the one you claimed it from."
+			row.Problems = []string{"An admin will check it and link it to your account."}
+		} else {
+			row.ProblemTitle = "This observer hasn't connected yet."
+			row.Problems = []string{
+				"It's linked to you automatically if it connects from the same internet connection you claimed it from.",
+				"Otherwise an admin will check it.",
+			}
+		}
+	case o.IsConnected:
 		row.Status, row.Tone = "Connected", ToneOK
 		if o.Connections > 1 {
 			row.Status = "Connected · " + plural(o.Connections, "session", "sessions")
 		}
-	} else {
+	default:
 		row.Status, row.Tone = "Offline", ToneOff
 	}
 	f := []ConnFact{}
 	f = factIf(f, "Public key", o.PubKey, true)
-	f = factIf(f, "Sessions", fmt.Sprint(o.Connections), false)
+	if o.Connections > 0 {
+		f = factIf(f, "Sessions", fmt.Sprint(o.Connections), false)
+	}
 	row.Facts = f
 	return row
 }

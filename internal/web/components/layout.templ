@@ -68,7 +68,7 @@ templ Layout(props LayoutProps) {
 						if !props.Anonymous {
 							@navLink(props, PageConnections, "/", "My connections")
 							if props.ShowSetupGuide {
-								<li><a href="#" onclick="openOnboarding(2); return false;">Setup guide</a></li>
+								<li><a href="#" onclick="openSetup(); return false;">Setup guide</a></li>
 							}
 						}
 						@navLink(props, PageMap, "/map", "Map")

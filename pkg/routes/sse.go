@@ -260,9 +260,7 @@ func (wr *WebRouter) getNodesData(user *models.User, allUsers bool, connectedOnl
 	meshcoreClients := []components.MeshCoreClientData{}
 	otherClients := []components.OtherClientData{}
 
-	// Observers are deduplicated by public key: one physical observer can hold
-	// several simultaneous connections (each a distinct client ID), so collapse
-	// them into a single row and count the connections.
+	// Observers are deduplicated by public key. See addObserverClient.
 	observerByKey := map[string]*components.ObserverClientData{}
 
 	mcPubKeyToNode := make(map[string]*models.MeshCoreNodeInfo)
@@ -337,36 +335,7 @@ func (wr *WebRouter) getNodesData(user *models.User, allUsers bool, connectedOnl
 		}
 
 		if c.IsMeshCoreObserver {
-			c.RLock()
-			name := c.ObserverName
-			pubKey := strings.ToUpper(hex.EncodeToString(c.ObserverPubKey))
-			c.RUnlock()
-
-			key := pubKey
-			if key == "" {
-				key = c.ClientID // fall back to client ID if the key is missing
-			}
-			if obs, ok := observerByKey[key]; ok {
-				obs.Connections++
-				if c.Address != "" {
-					obs.IsConnected = true
-					if obs.Address == "" {
-						obs.Address = ipAddr
-					}
-				}
-				if obs.Name == "" && name != "" {
-					obs.Name = name
-				}
-			} else {
-				observerByKey[key] = &components.ObserverClientData{
-					Name:        name,
-					PubKey:      pubKey,
-					Address:     ipAddr,
-					IsConnected: c.Address != "",
-					UserDisplay: userDisplay,
-					Connections: 1,
-				}
-			}
+			addObserverClient(observerByKey, c, ipAddr, userDisplay)
 			continue
 		}
 
@@ -474,6 +443,10 @@ func (wr *WebRouter) getNodesData(user *models.User, allUsers bool, connectedOnl
 		}
 	}
 
+	if !allUsers {
+		wr.addClaimedObservers(user, observerByKey, connectedOnly)
+	}
+
 	// Flatten deduplicated observers into a slice for display.
 	observers := make([]components.ObserverClientData, 0, len(observerByKey))
 	for _, o := range observerByKey {
@@ -562,5 +535,42 @@ func (wr *WebRouter) usersHTML(w http.ResponseWriter, r *http.Request) {
 	if err := components.UsersTableContent(userRows, user.IsSuperuser).Render(r.Context(), w); err != nil {
 		slog.Error("error rendering users HTML", "error", err)
 		http.Error(w, "Internal server error", http.StatusInternalServerError)
+	}
+}
+
+// addObserverClient folds one observer connection into byKey. One physical
+// observer can hold several connections (each a distinct client ID), so they
+// are collapsed by public key and counted.
+func addObserverClient(byKey map[string]*components.ObserverClientData, c *models.ClientDetails, ipAddr, userDisplay string) {
+	c.RLock()
+	name := c.ObserverName
+	pubKey := strings.ToUpper(hex.EncodeToString(c.ObserverPubKey))
+	c.RUnlock()
+
+	key := pubKey
+	if key == "" {
+		key = c.ClientID // fall back to client ID if the key is missing
+	}
+	obs, ok := byKey[key]
+	if !ok {
+		byKey[key] = &components.ObserverClientData{
+			Name:        name,
+			PubKey:      pubKey,
+			Address:     ipAddr,
+			IsConnected: c.Address != "",
+			UserDisplay: userDisplay,
+			Connections: 1,
+		}
+		return
+	}
+	obs.Connections++
+	if c.Address != "" {
+		obs.IsConnected = true
+		if obs.Address == "" {
+			obs.Address = ipAddr
+		}
+	}
+	if obs.Name == "" && name != "" {
+		obs.Name = name
 	}
 }

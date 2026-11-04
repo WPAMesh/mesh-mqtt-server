@@ -119,6 +119,28 @@ templ BridgesPage(data BridgesPageData) {
 						<tr><td colspan="7" class="loading-message">Loading...</td></tr>
 					</tbody>
 				</table>
+
+				<div class="table-controls">
+					<h3 class="mt-6">Observer claims</h3>
+				</div>
+				<p class="text-tertiary text-sm mb-4">
+					Members claiming a MeshCore observer whose IP didn't match theirs. Approving shows the observer, including its address, on that member's My connections.
+				</p>
+				<table class="table--responsive" id="admin-claims-table">
+					<thead>
+						<tr>
+							<th>Observer</th>
+							<th>Claimed by</th>
+							<th>Claimed from</th>
+							<th>Observer IPs</th>
+							<th>Claimed</th>
+							<th>Actions</th>
+						</tr>
+					</thead>
+					<tbody id="admin-claims-tbody">
+						<tr><td colspan="6" class="loading-message">Loading...</td></tr>
+					</tbody>
+				</table>
 			</div>
 			@templ.Raw("<script>window.bridgeKinds = " + bridgeKindsJSON() + ";</script>")
 			<script src="/static/bridges.js"></script>

@@ -22,7 +22,7 @@ templ ConnectionListContent(rows []ConnectionRow) {
 		<p class="conn-empty">Nothing is connected with your login right now. Use <strong>Add connection</strong> to set something up.</p>
 	}
 	for _, row := range rows {
-		<details class="conn" data-conn-id={ row.ID } data-kind={ row.Kind } data-tone={ row.Tone }>
+		<details class="conn" data-conn-id={ row.ID } data-kind={ row.Kind } data-tone={ row.Tone } data-online?={ row.Online }>
 			<summary>
 				<span class="conn__who">
 					<span class={ "chip " + row.ChipClass }>{ row.ChipLabel }</span>
@@ -84,7 +84,10 @@ templ ConnectionListContent(rows []ConnectionRow) {
 				if row.HasActions() {
 					<div class="conn__actions">
 						if row.IsMeshtastic {
-							<button type="button" class="button button--small" onclick="openOnboarding(2)">Setup instructions</button>
+							<button type="button" class="button button--small" onclick="openSetup('mt')">Setup instructions</button>
+						}
+						if row.ClaimID != 0 {
+							<button type="button" class="button button--small button--danger" data-claim-action="unlink" data-claim-id={ intToStr(row.ClaimID) } data-claim-name={ row.Name }>Unlink observer</button>
 						}
 						if row.BridgeID != 0 {
 							<button type="button" class="button button--small" data-bridge-action="reset-password" data-bridge-id={ intToStr(row.BridgeID) } data-bridge-name={ row.Name }>New password</button>
@@ -120,11 +123,19 @@ templ ConnectionsPage(data MyNodesPageData) {
 				Add connection
 			</summary>
 			<div class="menu__panel">
-				<a class="menu__item" href="#connect-help">
-					<span class="chip chip--mc">MC</span>
-					<span><strong>MeshCore observer or bridge</strong><small>Use your MQTT login with the settings below</small></span>
-				</a>
-				<button type="button" class="menu__item" onclick="document.getElementById('add-connection-menu').open = false; openOnboarding(2)">
+				if data.MqttConfig != nil && data.MqttConfig.ObserverEnabled {
+					<button type="button" class="menu__item" onclick="openSetup('observer')">
+						<span class="chip chip--mc">MC</span>
+						<span><strong>MeshCore observer</strong><small>Share what your radio hears</small></span>
+					</button>
+				}
+				if data.MqttConfig != nil && data.MqttConfig.MeshCoreEnabled {
+					<button type="button" class="menu__item" onclick="openSetup('mc-bridge')">
+						<span class="chip chip--mc">MC</span>
+						<span><strong>MeshCore bridge</strong><small>Link a companion or room server</small></span>
+					</button>
+				}
+				<button type="button" class="menu__item" onclick="openSetup('mt')">
 					<span class="chip chip--mt">MT</span>
 					<span><strong>Meshtastic gateway</strong><small>Step-by-step device settings</small></span>
 				</button>
@@ -161,15 +172,19 @@ templ ConnectionsPage(data MyNodesPageData) {
 					<h2 id="login-heading">Your MQTT login</h2>
 					@copyRow("Server", data.MqttConfig.ServerAddress)
 					@copyRow("Username", data.MqttConfig.Username)
-					<button type="button" class="button w-full" onclick="openOnboarding(1)">Change password</button>
+					<button type="button" class="button w-full" onclick="openPasswordDialog()">Change password</button>
 				</section>
 				<section class="panel" id="connect-help" aria-labelledby="help-heading">
 					<h2 id="help-heading">What can I connect?</h2>
 					<ul class="help-list">
-						<li><strong style="color: var(--wpa-mc)">MeshCore observer</strong> — share what your radio hears. Log in with the details above and publish under <code>meshcore/&lt;region&gt;/&lt;public key&gt;/</code>.</li>
-						<li><strong style="color: var(--wpa-mc)">MeshCore bridge</strong> — link a companion or room server with the same login.</li>
-						<li><strong style="color: var(--wpa-mt)">Meshtastic gateway</strong> — uplink and downlink for isolated areas. <button type="button" class="link-button" onclick="openOnboarding(2)">Device settings</button></li>
-						<li><strong style="color: var(--wpa-br)">Broker bridge</strong> — forward from your own MQTT broker. <button type="button" class="link-button" data-bridge-action="open-request">Request one</button></li>
+						if data.MqttConfig.ObserverEnabled {
+							<li><strong style="color: var(--wpa-mc)">MeshCore observer</strong>: Shares what your radio hears. It logs in with its own key, not the login above. <button type="button" class="link-button" onclick="openSetup('observer')">Set one up</button></li>
+						}
+						if data.MqttConfig.MeshCoreEnabled {
+							<li><strong style="color: var(--wpa-mc)">MeshCore bridge</strong>: Links a companion or room server with the login above. <button type="button" class="link-button" onclick="openSetup('mc-bridge')">Set one up</button></li>
+						}
+						<li><strong style="color: var(--wpa-mt)">Meshtastic gateway</strong>: Uplink and downlink for isolated areas. <button type="button" class="link-button" onclick="openSetup('mt')">Device settings</button></li>
+						<li><strong style="color: var(--wpa-br)">Broker bridge</strong>: Forward from your own MQTT broker. <button type="button" class="link-button" data-bridge-action="open-request">Request one</button></li>
 					</ul>
 				</section>
 			}

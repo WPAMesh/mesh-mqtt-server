@@ -56,6 +56,10 @@ type ObserverClientData struct {
 	IsConnected bool   `json:"is_connected"`
 	UserDisplay string `json:"user_display,omitempty"`
 	Connections int    `json:"connections"`
+	// ClaimID is set when the row comes from the viewer's own observer claim.
+	// Pending claims hide the address until the claim is confirmed.
+	ClaimID int  `json:"claim_id,omitempty"`
+	Pending bool `json:"pending,omitempty"`
 }
 
 // MeshCoreClientData represents a MeshCore client for display and API responses
@@ -80,6 +84,19 @@ type MqttConfigData struct {
 	RootTopic     string
 	GatewayTopic  string
 	Channels      []ChannelInfo
+
+	MqttPort    string
+	HasPassword bool
+
+	// MeshCore bridge setup. MeshCoreTopic is where bridge firmware publishes.
+	MeshCoreEnabled   bool
+	MeshCoreTopic     string
+	NeedsBridgeSecret bool
+
+	// MeshCore observer setup
+	ObserverEnabled     bool
+	ObserverTopicPrefix string
+	ObserverAudience    string
 }
 
 // ChannelInfo holds channel configuration

@@ -9,7 +9,7 @@ func TestBuildConnectionRowsStatuses(t *testing.T) {
 	rows := BuildConnectionRows(
 		[]NodeData{
 			{NodeID: "!1", LongName: "Good", IsConnected: true, IsValidGateway: true, IsDownlink: true},
-			{NodeID: "!2", LongName: "Bad", IsConnected: true, ValidationErrors: []string{"wrong topic"}},
+			{NodeID: "!2", LongName: "Bad", IsConnected: true, IsGatewayTopic: true, ValidationErrors: []string{"downlink not verified"}},
 			{NodeID: "!3", LongName: "Gone"},
 		},
 		[]MeshCoreClientData{
@@ -43,11 +43,21 @@ func TestBuildConnectionRowsStatuses(t *testing.T) {
 			t.Errorf("row %d = {%s %s %s %q}, want {%s %s %s %q}", i, r.ID, r.Kind, r.Tone, r.Status, w.id, w.kind, w.tone, w.status)
 		}
 	}
-	if got := rows[4].Problems; len(got) != 1 || got[0] != "wrong topic" {
+	if got := rows[4].Problems; len(got) != 1 || got[0] != "downlink not verified" {
 		t.Errorf("validation errors not carried through: %v", got)
 	}
 	if len(rows[5].Checks) != 0 {
 		t.Error("offline node should not show gateway checks")
+	}
+}
+
+func TestMappingOnlyNode(t *testing.T) {
+	row := meshtasticRow(NodeData{NodeID: "!5", IsConnected: true, ValidationErrors: []string{"Not using a gateway root topic"}})
+	if row.Tone != ToneOK || row.Status != "Mapping only" {
+		t.Errorf("mapping node = {%s %q}, want ok / Mapping only", row.Tone, row.Status)
+	}
+	if len(row.Problems) != 0 || len(row.Checks) != 0 {
+		t.Errorf("mapping node should not show gateway problems or checks: %v %v", row.Problems, row.Checks)
 	}
 }
 

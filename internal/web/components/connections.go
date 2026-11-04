@@ -149,13 +149,16 @@ func meshtasticRow(n NodeData) ConnectionRow {
 		row.Status, row.Tone = "Offline", ToneOff
 	case n.IsValidGateway:
 		row.Status, row.Tone = "Connected", ToneOK
+	case !n.IsGatewayTopic:
+		row.Status, row.Tone = "Mapping only", ToneOK
+		row.Note = "This node publishes to a non-gateway topic, so its packets feed the map but aren't relayed to the mesh. To run it as a gateway, use a root topic ending in /Gateway."
 	default:
 		row.Status, row.Tone = "Gateway checks failing", ToneWarn
 		row.ProblemTitle = "This node is connected but isn't trusted as a gateway yet:"
 		row.Problems = n.ValidationErrors
 	}
 
-	if n.IsConnected {
+	if n.IsConnected && n.IsGatewayTopic {
 		row.Checks = []ConnCheck{
 			{Label: "Downlink", OK: n.IsDownlink},
 			{Label: "Valid gateway", OK: n.IsValidGateway},

@@ -31,6 +31,7 @@ type NodeData struct {
 	LastSeen         *string            `json:"last_seen,omitempty"`
 	IsDownlink       bool               `json:"is_downlink"`
 	IsValidGateway   bool               `json:"is_valid_gateway"`
+	IsGatewayTopic   bool               `json:"is_gateway_topic"`
 	IsConnected      bool               `json:"is_connected"`
 	IsMeshDevice     bool               `json:"is_mesh_device"`
 	ClientID         string             `json:"client_id"`

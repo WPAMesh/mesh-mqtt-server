@@ -333,6 +333,7 @@ func (wr *WebRouter) getNodesData(user *models.User, allUsers bool, connectedOnl
 			LastSeen:         lastSeen,
 			IsDownlink:       c.IsDownlinkVerified(),
 			IsValidGateway:   c.IsValidGateway(),
+			IsGatewayTopic:   c.IsUsingGatewayTopic(),
 			IsConnected:      c.Address != "",
 			IsMeshDevice:     true,
 			ClientID:         c.ClientID,

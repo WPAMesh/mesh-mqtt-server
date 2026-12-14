@@ -166,7 +166,7 @@ func (h *MeshCoreObserverHook) CheckACL(cd *models.ClientDetails, cl *mqtt.Clien
 	}
 
 	// Non-observer clients (mapping tools) may read the observer feed, matching
-	// {prefix}/{IATA}/{PUBKEY}/{packets,status}. They may not write it, unless
+	// {prefix}/{IATA}/{PUBKEY}/{packets,status,neighbors}. They may not write it, unless
 	// they are a bridge granted observer forwarding.
 	if isObserverFeedTopic(topic, prefix) {
 		if cd.Bridge != nil && cd.Bridge.AllowObserver {
@@ -230,7 +230,7 @@ func isObserverFeedTopic(topic, prefix string) bool {
 	if len(segments) != 3 {
 		return false
 	}
-	return segments[2] == "packets" || segments[2] == "status"
+	return segments[2] == "packets" || segments[2] == "status" || segments[2] == "neighbors"
 }
 
 // OnPublish decodes observer status and per-packet messages.

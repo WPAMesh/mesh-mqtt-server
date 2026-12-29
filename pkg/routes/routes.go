@@ -16,11 +16,11 @@ import (
 	"github.com/kabili207/mesh-mqtt-server/pkg/auth"
 	"github.com/kabili207/mesh-mqtt-server/pkg/config"
 	"github.com/kabili207/mesh-mqtt-server/pkg/hooks"
+	"github.com/kabili207/mesh-mqtt-server/pkg/login"
 	"github.com/kabili207/mesh-mqtt-server/pkg/models"
 	"github.com/kabili207/mesh-mqtt-server/pkg/store"
 	meshtastic "github.com/kabili207/meshtastic-go/core"
 	pb "github.com/kabili207/meshtastic-go/core/proto"
-	"golang.org/x/oauth2"
 )
 
 const (
@@ -57,22 +57,21 @@ func convertOkToMqttStats(stats *models.OkToMqttStats) *components.OkToMqttStats
 	return result
 }
 
-var DiscordEndpoint = oauth2.Endpoint{
-	AuthURL:  "https://discord.com/oauth2/authorize",
-	TokenURL: "https://discord.com/api/oauth2/token",
-}
-
 type WebRouter struct {
 	config         config.Configuration
 	storage        store.Stores
-	sessionStore   *sessions.CookieStore
+	login          *login.Service
 	MqttServer     models.MeshMqttServer
 	ClientNotifier *ClientNotifier
 	ForwardingHook *hooks.ForwardingHook
 }
 
 func (wr *WebRouter) getSession(r *http.Request) (*sessions.Session, error) {
-	return wr.sessionStore.Get(r, sessionName)
+	return wr.login.Session(r)
+}
+
+func (wr *WebRouter) getUser(s *sessions.Session) (*models.User, error) {
+	return wr.login.User(s)
 }
 
 // Push the given resource to the client.
@@ -87,18 +86,18 @@ func push(w http.ResponseWriter, resource string) {
 
 func (wr *WebRouter) Initialize(config config.Configuration, store store.Stores) error {
 	wr.storage = store
-	wr.sessionStore = sessions.NewCookieStore([]byte(config.SessionSecret))
+	wr.login = login.New(login.Options{
+		BaseURL:       config.BaseURL,
+		SessionName:   sessionName,
+		SessionSecret: config.SessionSecret,
+		OAuth:         config.OAuth.Discord,
+		Discord:       config.Discord,
+		Users:         store.Users,
+		Tokens:        store.OAuthTokens,
+	})
 	if wr.ClientNotifier == nil {
 		wr.ClientNotifier = NewClientNotifier()
 	}
-	//wr.sessionStore.Options.Secure = false
-	config.OAuth.Discord.RedirectURL = config.BaseURL + "/auth/discord/callback"
-	config.OAuth.Discord.Scopes = []string{
-		"identify",
-		"guilds",
-		"guilds.members.read",
-	}
-	config.OAuth.Discord.Endpoint = DiscordEndpoint
 	wr.config = config
 
 	return wr.handleRequests(config.ListenAddr)
@@ -171,9 +170,7 @@ func (wr *WebRouter) handleRequests(listenAddr string) error {
 	myRouter.HandleFunc("/api/observer-claims/{id}", wr.deleteObserverClaim).Methods("DELETE")
 	myRouter.HandleFunc("/api/observer-claims/{id}/confirm", wr.confirmObserverClaim).Methods("POST")
 	myRouter.HandleFunc("/map", wr.mapPage)
-	myRouter.HandleFunc("/auth/logout", wr.userLogoutHandler)
-	myRouter.HandleFunc("/auth/discord/login", wr.discordLoginHandler)
-	myRouter.HandleFunc("/auth/discord/callback", wr.discordCallbackHandler)
+	wr.login.Register(myRouter)
 	staticFS, _ := fs.Sub(web.ContentFS, "static")
 	myRouter.PathPrefix("/static/").Handler(http.StripPrefix("/static/", http.FileServerFS(staticFS)))
 

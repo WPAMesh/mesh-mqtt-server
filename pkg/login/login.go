@@ -1,4 +1,6 @@
-package routes
+// Package login signs members in through Discord and keeps their web session.
+// It knows nothing about MQTT, so any WPAmesh web service can use it.
+package login
 
 import (
 	"context"
@@ -16,29 +18,85 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/gorilla/mux"
 	"github.com/gorilla/sessions"
 	"github.com/kabili207/mesh-mqtt-server/internal/web/components"
+	"github.com/kabili207/mesh-mqtt-server/pkg/config"
 	"github.com/kabili207/mesh-mqtt-server/pkg/models"
+	"github.com/kabili207/mesh-mqtt-server/pkg/store"
 	"golang.org/x/oauth2"
 )
 
-var (
-	discordAPIBase string = "https://discord.com/api/v10"
-)
+const discordAPIBase = "https://discord.com/api/v10"
 
-// getUser returns a user from session s
-// on error returns an empty user
+// DiscordEndpoint is Discord's OAuth2 endpoint.
+var DiscordEndpoint = oauth2.Endpoint{
+	AuthURL:  "https://discord.com/oauth2/authorize",
+	TokenURL: "https://discord.com/api/oauth2/token",
+}
+
 // errNotGuildMember means the Discord account isn't (yet) a full member of
 // the configured guild. The login page shows a specific message for it.
 var errNotGuildMember = errors.New("discord user is not a member of this guild")
 
-func (wr *WebRouter) getUser(s *sessions.Session) (*models.User, error) {
-	val := s.Values["user_id"]
-	user_id, ok := val.(int)
+// Options configures a Service.
+type Options struct {
+	// BaseURL is the service's public address, without a trailing slash.
+	BaseURL string
+	// SessionName names the session cookie. Give each service its own.
+	SessionName   string
+	SessionSecret string
+	// OAuth needs only the client ID and secret; New fills in the rest.
+	OAuth   oauth2.Config
+	Discord config.DiscordSettings
+	Users   store.UserStore
+	Tokens  store.OAuthTokenStore
+}
+
+// Service handles Discord login, logout and the session cookie.
+type Service struct {
+	opts     Options
+	sessions *sessions.CookieStore
+	apiBase  string
+}
+
+// New creates a login service.
+func New(opts Options) *Service {
+	opts.OAuth.RedirectURL = opts.BaseURL + "/auth/discord/callback"
+	opts.OAuth.Scopes = []string{
+		"identify",
+		"guilds",
+		"guilds.members.read",
+	}
+	opts.OAuth.Endpoint = DiscordEndpoint
+	return &Service{
+		opts:     opts,
+		sessions: sessions.NewCookieStore([]byte(opts.SessionSecret)),
+		apiBase:  discordAPIBase,
+	}
+}
+
+// Register adds the login, callback and logout routes. The service provides
+// its own /login page, which failed logins are sent to with ?error= set.
+func (s *Service) Register(r *mux.Router) {
+	r.HandleFunc("/auth/logout", s.logoutHandler)
+	r.HandleFunc("/auth/discord/login", s.loginHandler)
+	r.HandleFunc("/auth/discord/callback", s.callbackHandler)
+}
+
+// Session returns the request's session.
+func (s *Service) Session(r *http.Request) (*sessions.Session, error) {
+	return s.sessions.Get(r, s.opts.SessionName)
+}
+
+// User returns the user a session belongs to. The user is nil if their
+// account no longer exists.
+func (s *Service) User(session *sessions.Session) (*models.User, error) {
+	userID, ok := session.Values["user_id"].(int)
 	if !ok {
 		return nil, errors.New("not logged in")
 	}
-	return wr.storage.Users.GetByID(user_id)
+	return s.opts.Users.GetByID(userID)
 }
 
 // oauthStateCookie holds the state sent to Discord, so the callback can prove
@@ -46,7 +104,7 @@ func (wr *WebRouter) getUser(s *sessions.Session) (*models.User, error) {
 // callback with their own code and log them in as the attacker (login CSRF).
 const oauthStateCookie = "oauthstate"
 
-func (wr *WebRouter) generateStateOauthCookie(w http.ResponseWriter) (string, error) {
+func (s *Service) generateStateOauthCookie(w http.ResponseWriter) (string, error) {
 	b := make([]byte, 16)
 	if _, err := rand.Read(b); err != nil {
 		return "", err
@@ -60,7 +118,7 @@ func (wr *WebRouter) generateStateOauthCookie(w http.ResponseWriter) (string, er
 		Path:     "/auth/discord",
 		MaxAge:   600,
 		HttpOnly: true,
-		Secure:   strings.HasPrefix(wr.config.BaseURL, "https://"),
+		Secure:   strings.HasPrefix(s.opts.BaseURL, "https://"),
 		SameSite: http.SameSiteLaxMode,
 	})
 	return state, nil
@@ -68,14 +126,14 @@ func (wr *WebRouter) generateStateOauthCookie(w http.ResponseWriter) (string, er
 
 // checkOAuthState reports whether the callback's state matches the cookie set
 // when the login started. The cookie is single-use, so it is cleared either way.
-func (wr *WebRouter) checkOAuthState(w http.ResponseWriter, r *http.Request) bool {
+func (s *Service) checkOAuthState(w http.ResponseWriter, r *http.Request) bool {
 	cookie, err := r.Cookie(oauthStateCookie)
 	http.SetCookie(w, &http.Cookie{
 		Name:     oauthStateCookie,
 		Path:     "/auth/discord",
 		MaxAge:   -1,
 		HttpOnly: true,
-		Secure:   strings.HasPrefix(wr.config.BaseURL, "https://"),
+		Secure:   strings.HasPrefix(s.opts.BaseURL, "https://"),
 		SameSite: http.SameSiteLaxMode,
 	})
 	if err != nil || cookie.Value == "" {
@@ -85,30 +143,30 @@ func (wr *WebRouter) checkOAuthState(w http.ResponseWriter, r *http.Request) boo
 	return subtle.ConstantTimeCompare([]byte(cookie.Value), []byte(state)) == 1
 }
 
-func (wr *WebRouter) getDiscordRedirectURI(r *http.Request) string {
-	redir, err := url.Parse(wr.config.OAuth.Discord.RedirectURL)
+func (s *Service) getDiscordRedirectURI(r *http.Request) string {
+	redir, err := url.Parse(s.opts.OAuth.RedirectURL)
 	if err == nil {
 		redir.Host = r.Host
 	}
 	return redir.String()
 }
 
-func (wr *WebRouter) discordLoginHandler(w http.ResponseWriter, r *http.Request) {
-	oauthStateString, err := wr.generateStateOauthCookie(w)
+func (s *Service) loginHandler(w http.ResponseWriter, r *http.Request) {
+	oauthStateString, err := s.generateStateOauthCookie(w)
 	if err != nil {
 		slog.Error("error generating OAuth state", "error", err)
 		http.Redirect(w, r, "/login?error="+components.LoginErrorFailed, http.StatusTemporaryRedirect)
 		return
 	}
-	redir := wr.getDiscordRedirectURI(r)
+	redir := s.getDiscordRedirectURI(r)
 	redirURI := oauth2.SetAuthURLParam("redirect_uri", redir)
 
-	url := wr.config.OAuth.Discord.AuthCodeURL(oauthStateString, oauth2.AccessTypeOffline, redirURI /*, oauth2.ApprovalForce*/)
+	url := s.opts.OAuth.AuthCodeURL(oauthStateString, oauth2.AccessTypeOffline, redirURI /*, oauth2.ApprovalForce*/)
 	http.Redirect(w, r, url, http.StatusTemporaryRedirect)
 }
 
-func (wr *WebRouter) userLogoutHandler(w http.ResponseWriter, r *http.Request) {
-	session, err := wr.sessionStore.Get(r, sessionName)
+func (s *Service) logoutHandler(w http.ResponseWriter, r *http.Request) {
+	session, err := s.Session(r)
 	if err != nil {
 		fmt.Fprint(w, err.Error())
 	}
@@ -120,21 +178,21 @@ func (wr *WebRouter) userLogoutHandler(w http.ResponseWriter, r *http.Request) {
 	http.Redirect(w, r, "/", http.StatusTemporaryRedirect)
 }
 
-func (wr *WebRouter) discordCallbackHandler(w http.ResponseWriter, r *http.Request) {
-	if !wr.checkOAuthState(w, r) {
+func (s *Service) callbackHandler(w http.ResponseWriter, r *http.Request) {
+	if !s.checkOAuthState(w, r) {
 		slog.Warn("OAuth callback state mismatch", "remote_addr", r.RemoteAddr)
 		http.Redirect(w, r, "/login?error="+components.LoginErrorFailed, http.StatusTemporaryRedirect)
 		return
 	}
 	code := r.FormValue("code")
-	session, err := wr.sessionStore.Get(r, sessionName)
+	session, err := s.Session(r)
 	if err != nil {
 		fmt.Fprint(w, err.Error())
 		slog.Error("error loading user session", "error", err)
 		http.Redirect(w, r, "/", http.StatusTemporaryRedirect)
 		return
 	}
-	data, err := wr.getUserDataFromDiscord(code, r)
+	data, err := s.getUserDataFromDiscord(code, r)
 	if err != nil {
 		slog.Error("error fetching user data from token", "error", err)
 		loginErr := components.LoginErrorFailed
@@ -156,11 +214,11 @@ func (wr *WebRouter) discordCallbackHandler(w http.ResponseWriter, r *http.Reque
 	http.Redirect(w, r, "/", http.StatusTemporaryRedirect)
 }
 
-func (wr *WebRouter) getUserDataFromDiscord(code string, r *http.Request) (*models.User, error) {
+func (s *Service) getUserDataFromDiscord(code string, r *http.Request) (*models.User, error) {
 	// Use code to get token and get user info from Google.
-	redir := wr.getDiscordRedirectURI(r)
+	redir := s.getDiscordRedirectURI(r)
 	redirURI := oauth2.SetAuthURLParam("redirect_uri", redir)
-	token, err := wr.config.OAuth.Discord.Exchange(context.Background(), code, redirURI)
+	token, err := s.opts.OAuth.Exchange(context.Background(), code, redirURI)
 	if err != nil {
 		return nil, fmt.Errorf("code exchange failed with error: %s", err.Error())
 	}
@@ -169,7 +227,7 @@ func (wr *WebRouter) getUserDataFromDiscord(code string, r *http.Request) (*mode
 		return nil, fmt.Errorf("retreived invalid token")
 	}
 
-	response, err := wr.getAuthEndpoint(discordAPIBase+"/users/@me", token)
+	response, err := s.getAuthEndpoint(s.apiBase+"/users/@me", token)
 	if err != nil {
 		return nil, fmt.Errorf("failed getting user info: %s", err.Error())
 	}
@@ -180,7 +238,7 @@ func (wr *WebRouter) getUserDataFromDiscord(code string, r *http.Request) (*mode
 		return nil, err
 	}
 
-	isValid, isAdmin, err := wr.validateDiscordUser(&gUser, token)
+	isValid, isAdmin, err := s.validateDiscordUser(&gUser, token)
 	if err != nil {
 		return nil, fmt.Errorf("failed validating discord membership: %w", err)
 	}
@@ -189,11 +247,11 @@ func (wr *WebRouter) getUserDataFromDiscord(code string, r *http.Request) (*mode
 		return nil, errNotGuildMember
 	}
 
-	return wr.saveToken(gUser, token, isAdmin)
+	return s.saveToken(gUser, token, isAdmin)
 }
 
-func (wr *WebRouter) validateDiscordUser(gUser *models.DiscordUser, token *oauth2.Token) (isValid bool, isAdmin bool, err error) {
-	dm, err := wr.getDiscordGuildMember(token)
+func (s *Service) validateDiscordUser(gUser *models.DiscordUser, token *oauth2.Token) (isValid bool, isAdmin bool, err error) {
+	dm, err := s.getDiscordGuildMember(token)
 	if err != nil {
 		return false, false, err
 	}
@@ -202,7 +260,7 @@ func (wr *WebRouter) validateDiscordUser(gUser *models.DiscordUser, token *oauth
 	}
 
 	// Check if user has the admin role
-	adminRoleID := wr.config.Discord.AdminRoleID
+	adminRoleID := s.opts.Discord.AdminRoleID
 	if adminRoleID != "" {
 		for _, role := range dm.Roles {
 			if role == adminRoleID {
@@ -215,7 +273,7 @@ func (wr *WebRouter) validateDiscordUser(gUser *models.DiscordUser, token *oauth
 	return true, isAdmin, nil
 }
 
-func (wr *WebRouter) getAuthEndpoint(url string, token *oauth2.Token) ([]byte, error) {
+func (s *Service) getAuthEndpoint(url string, token *oauth2.Token) ([]byte, error) {
 	// Create a new request using http
 	req, err := http.NewRequest("GET", url, nil)
 	if err != nil {
@@ -228,7 +286,7 @@ func (wr *WebRouter) getAuthEndpoint(url string, token *oauth2.Token) ([]byte, e
 	client := &http.Client{}
 	resp, err := client.Do(req)
 	if err != nil {
-		slog.Error("error calling authenticated endpoint", "error", err)
+		return nil, fmt.Errorf("error calling %s: %w", url, err)
 	}
 	defer resp.Body.Close()
 
@@ -239,11 +297,11 @@ func (wr *WebRouter) getAuthEndpoint(url string, token *oauth2.Token) ([]byte, e
 	return body, err
 }
 
-func (wr *WebRouter) getDiscordGuildMember(token *oauth2.Token) (*models.DiscordGuildMember, error) {
-	guildID := wr.config.Discord.GuildID
-	guildMemberEndpoint := fmt.Sprintf("%s/users/@me/guilds/%s/member", discordAPIBase, guildID)
+func (s *Service) getDiscordGuildMember(token *oauth2.Token) (*models.DiscordGuildMember, error) {
+	guildID := s.opts.Discord.GuildID
+	guildMemberEndpoint := fmt.Sprintf("%s/users/@me/guilds/%s/member", s.apiBase, guildID)
 
-	body, err := wr.getAuthEndpoint(guildMemberEndpoint, token)
+	body, err := s.getAuthEndpoint(guildMemberEndpoint, token)
 	if err != nil {
 		return nil, err
 	}
@@ -275,7 +333,7 @@ func createMqttUsername(discordUser string) string {
 	return string(s[:j])
 }
 
-func (wr *WebRouter) saveToken(gUser models.DiscordUser, token *oauth2.Token, isAdmin bool) (*models.User, error) {
+func (s *Service) saveToken(gUser models.DiscordUser, token *oauth2.Token, isAdmin bool) (*models.User, error) {
 	discordID, err := strconv.ParseInt(gUser.ID, 10, 64)
 	if err != nil {
 		return nil, err
@@ -283,7 +341,7 @@ func (wr *WebRouter) saveToken(gUser models.DiscordUser, token *oauth2.Token, is
 	if gUser.Username == "" {
 		return nil, errors.New("discord user does not have a username")
 	}
-	dbToken, err := wr.storage.OAuthTokens.GetTokenForDiscordID(discordID)
+	dbToken, err := s.opts.Tokens.GetTokenForDiscordID(discordID)
 	switch err {
 	case nil:
 		dbToken.TokenType = &token.TokenType
@@ -294,7 +352,7 @@ func (wr *WebRouter) saveToken(gUser models.DiscordUser, token *oauth2.Token, is
 		dbToken.Expiration = &token.Expiry
 	case sql.ErrNoRows:
 		// TODO: Create a new user entry and set their MQTT details
-		user, err := wr.storage.Users.GetByDiscordID(discordID)
+		user, err := s.opts.Users.GetByDiscordID(discordID)
 		if user == nil {
 			user = &models.User{
 				DisplayName: &gUser.Username,
@@ -304,11 +362,11 @@ func (wr *WebRouter) saveToken(gUser models.DiscordUser, token *oauth2.Token, is
 				PasswordHash: "",
 				Salt:         "",
 			}
-			err = wr.storage.Users.AddUser(user)
+			err = s.opts.Users.AddUser(user)
 			if err != nil {
 				return nil, err
 			}
-			user, err = wr.storage.Users.GetByDiscordID(discordID)
+			user, err = s.opts.Users.GetByDiscordID(discordID)
 		}
 		if err != nil {
 			return nil, err
@@ -323,15 +381,15 @@ func (wr *WebRouter) saveToken(gUser models.DiscordUser, token *oauth2.Token, is
 	default:
 		return nil, err
 	}
-	err = wr.storage.OAuthTokens.SaveToken(dbToken)
+	err = s.opts.Tokens.SaveToken(dbToken)
 	if err != nil {
 		return nil, err
 	}
 
 	// Update admin status based on Discord role
-	if err := wr.storage.Users.SetAdminStatus(dbToken.UserID, isAdmin); err != nil {
+	if err := s.opts.Users.SetAdminStatus(dbToken.UserID, isAdmin); err != nil {
 		slog.Error("error updating admin status", "error", err, "user_id", dbToken.UserID)
 	}
 
-	return wr.storage.Users.GetByID(dbToken.UserID)
+	return s.opts.Users.GetByID(dbToken.UserID)
 }

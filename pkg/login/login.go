@@ -69,9 +69,14 @@ func New(opts Options) *Service {
 		"guilds.members.read",
 	}
 	opts.OAuth.Endpoint = DiscordEndpoint
+	store := sessions.NewCookieStore([]byte(opts.SessionSecret))
+	// Pages never read the cookie, and other sites never need to send it
+	store.Options.HttpOnly = true
+	store.Options.Secure = strings.HasPrefix(opts.BaseURL, "https://")
+	store.Options.SameSite = http.SameSiteLaxMode
 	return &Service{
 		opts:     opts,
-		sessions: sessions.NewCookieStore([]byte(opts.SessionSecret)),
+		sessions: store,
 		apiBase:  discordAPIBase,
 	}
 }

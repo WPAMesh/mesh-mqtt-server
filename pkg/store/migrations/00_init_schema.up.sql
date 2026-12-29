@@ -19,6 +19,6 @@ CREATE TABLE oauth_tokens (
 	refresh_token VARCHAR(512),
 	expiration    TIMESTAMP(2) WITH TIME ZONE,
 
-    CONSTRAINT idx_oauth_user_id UNIQUE (user_id)
+    CONSTRAINT idx_oauth_user_id UNIQUE (user_id),
 	FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE ON UPDATE CASCADE
 );

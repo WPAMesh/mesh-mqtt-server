@@ -6,7 +6,8 @@ const (
 	LoginErrorFailed    = "failed"
 )
 
-func loginErrorMessage(code string) string {
+// LoginErrorMessage explains a login error code, or returns "" for none.
+func LoginErrorMessage(code string) string {
 	switch code {
 	case LoginErrorNotMember:
 		return "Your Discord account isn't a member of the PghMesh server yet. Join the server (and accept its rules), then try again."
@@ -26,7 +27,7 @@ templ LoginPage(errorCode string) {
 						<h1 id="login-title">Log in</h1>
 						<p>Manage your Meshtastic gateways, MeshCore observers and bridges on the WPAmesh MQTT server.</p>
 					</div>
-					if msg := loginErrorMessage(errorCode); msg != "" {
+					if msg := LoginErrorMessage(errorCode); msg != "" {
 						<p class="login__error" role="alert">{ msg }</p>
 					}
 					<a href="/auth/discord/login" class="button button--discord login__discord">

@@ -7,4 +7,5 @@ mesh-mqtt-server
 !*/
 
 config.yml
+registry.yml
 __debug_bin*

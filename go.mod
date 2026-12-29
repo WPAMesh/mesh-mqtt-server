@@ -9,6 +9,7 @@ require (
 	github.com/kabili207/meshcore-go v0.0.0-20260918014008-3cb83d1525d5
 	github.com/kabili207/meshtastic-go v0.0.0-20260624025602-9c9c0dd8bd84
 	github.com/kabili207/slog-helper v0.1.0
+	github.com/lib/pq v1.12.3
 	google.golang.org/protobuf v1.36.11
 )
 
@@ -18,7 +19,6 @@ require (
 	github.com/fsnotify/fsnotify v1.9.0 // indirect
 	github.com/gorilla/securecookie v1.1.2 // indirect
 	github.com/gorilla/websocket v1.5.3 // indirect
-	github.com/lib/pq v1.12.3 // indirect
 	github.com/mattn/go-colorable v0.1.14 // indirect
 	github.com/mattn/go-isatty v0.0.21 // indirect
 	github.com/pelletier/go-toml/v2 v2.3.0 // indirect

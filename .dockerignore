@@ -23,6 +23,7 @@ README.md
 
 # Local config and binaries
 config.yml
+registry.yml
 mesh-mqtt-server
 __debug_bin*
 

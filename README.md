@@ -304,3 +304,39 @@ Contributions are welcome! Please open an issue or submit a pull request.
 ## Support
 
 For issues and questions specific to the Western PA Mesh network, please contact the network administrators.
+
+## Node registry
+
+`cmd/registry` is a second program, for nodes.wpamesh.net. Members claim the nodes they run and record how
+they're built (antenna, height, power, solar panel, non-RF links) for the weekly report. It shares this repo's
+login, members and page components, but never imports the broker code, and it's deployed on its own.
+
+```bash
+go build -o registry ./cmd/registry
+cp registry.example.yml registry.yml      # then fill it in
+./registry -import-roster core_roster.csv # once, from the weekly-reporting repo
+./registry
+```
+
+In Docker, build it with `docker build --target registry .`
+
+It uses the MQTT server's database, with its own tables in the `registry` schema and its own migration
+history. Start the MQTT server at least once first, so `users` and `observer_claims` exist. Give the registry
+its own account, which can't read MQTT passwords or Discord tokens:
+
+```sql
+CREATE ROLE node_registry LOGIN PASSWORD '...';
+CREATE SCHEMA registry AUTHORIZATION node_registry;
+GRANT USAGE ON SCHEMA public TO node_registry;
+GRANT SELECT (id, display_name, discord_id, mqtt_user, is_superuser, is_admin), REFERENCES (id) ON users TO node_registry;
+GRANT INSERT (display_name, discord_id, mqtt_user, password_hash, salt), UPDATE (is_admin) ON users TO node_registry;
+GRANT SELECT ON observer_claims TO node_registry;
+```
+
+A claim is proved by putting a code in the node's name and sending an advert. Adverts are signed, and
+CoreScope drops ones with a bad signature, so only someone holding the node's key can change its name there.
+
+With `reportToken` set, the weekly report can read `GET /api/export` and post pairs it suspects of a non-RF
+link to `POST /api/suspected-links` as `[{"a": "<key>", "b": "<key>"}]`. Both take
+`Authorization: Bearer <reportToken>`. The export never includes how a link is made or transmit power, and
+anything in `position_private` must not be published.

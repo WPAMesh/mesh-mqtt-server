@@ -1,0 +1,807 @@
+package registry
+
+import (
+	"fmt"
+	"github.com/kabili207/mesh-mqtt-server/internal/web/components"
+	"net/url"
+	"strconv"
+	"strings"
+)
+
+templ shell(n nav, title string) {
+	@components.Base(title + " - WPAmesh Nodes") {
+		<link rel="stylesheet" href="/static/css/registry.css"/>
+		<div class="wrapper">
+			<header class="site-header">
+				<div class="site-header__inner">
+					@components.Brand("NODES")
+					<button type="button" class="nav-toggle" aria-label="Menu" aria-expanded="false" aria-controls="site-nav" onclick="toggleMobileNav()">
+						<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"></path></svg>
+					</button>
+					<nav id="site-nav" class="site-nav" aria-label="Main">
+						<ul class="site-nav__links">
+							if n.User != nil {
+								<li><a href="/" { current(n, "mine")... }>My nodes</a></li>
+							}
+							<li><a href="/nodes" { current(n, "all")... }>All nodes</a></li>
+						</ul>
+						<div class="site-nav__account">
+							if n.User != nil {
+								<a href="/auth/logout" class="button button--small">Log out</a>
+							} else {
+								<a href="/login" class="button button--gold button--small">Log in</a>
+							}
+						</div>
+					</nav>
+				</div>
+			</header>
+			<main class="page">
+				{ children... }
+			</main>
+			<footer class="site-footer">
+				Part of <a href="https://wpamesh.net/">WPAmesh</a> · <a href="https://github.com/WPAMesh/mesh-mqtt-server">GitHub</a>
+			</footer>
+		</div>
+		<script src="/static/registry.js"></script>
+	}
+}
+
+func current(n nav, page string) templ.Attributes {
+	if n.Active == page {
+		return templ.Attributes{"aria-current": "page"}
+	}
+	return nil
+}
+
+templ chip(r *Radio) {
+	if r.Protocol == "meshtastic" {
+		<span class="chip chip--mt">MT</span>
+	} else {
+		<span class="chip chip--mc">MC</span>
+	}
+}
+
+templ messagePage(n nav, title, text string) {
+	@shell(n, title) {
+		<div class="page-head"><h1>{ title }</h1></div>
+		<p>{ text }</p>
+		<p class="reg-gap"><a class="button" href="/nodes">See all nodes</a></p>
+	}
+}
+
+templ loginPage(errorCode string, public bool) {
+	@components.BaseLogin("Log in - WPAmesh Nodes") {
+		<link rel="stylesheet" href="/static/css/registry.css"/>
+		<div class="login">
+			<main class="login__main">
+				<section class="login__card" aria-labelledby="login-title">
+					@components.Brand("NODES")
+					<div>
+						<h1 id="login-title">Log in</h1>
+						<p>Tell us how your nodes are built, so WPAmesh’s reports can tell a flat battery from a fault.</p>
+					</div>
+					if msg := components.LoginErrorMessage(errorCode); msg != "" {
+						<p class="login__error" role="alert">{ msg }</p>
+					}
+					<a href="/auth/discord/login" class="button button--discord login__discord">Continue with Discord</a>
+					<p class="text-sm text-tertiary">You’ll need to be a member of the PghMesh Discord server.</p>
+					if public {
+						<div class="login__divider">
+							<span>Just looking?</span>
+							<div class="login__links"><a href="/nodes">Browse the nodes</a></div>
+						</div>
+					}
+				</section>
+			</main>
+		</div>
+	}
+}
+
+// ---------- My nodes ----------
+
+templ myNodesPage(n nav, mine []*Radio, questions []*Link) {
+	@shell(n, "My nodes") {
+		<div class="connections-layout">
+			<div class="connections-main">
+				<div class="page-head">
+					<div>
+						<h1>My nodes</h1>
+						if len(mine) > 0 {
+							<p class="page-head__summary">
+								{ plural(len(mine), "node") }
+								if done := doneCount(mine); done > 0 {
+									· <span class="tone-ok">{ strconv.Itoa(done) } complete</span>
+								}
+								if left := len(mine) - doneCount(mine); left > 0 {
+									· <span class="tone-warn">{ strconv.Itoa(left) } missing details</span>
+								}
+							</p>
+						}
+					</div>
+					<a href="/claim" class="button button--gold">
+						<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"></path></svg>
+						Claim a node
+					</a>
+				</div>
+				for _, q := range questions {
+					@question(q)
+				}
+				if len(mine) == 0 {
+					<div class="panel">
+						<h2>No nodes yet</h2>
+						<p>Claim the repeaters you run, then add how they’re built. It takes about two minutes each.</p>
+					</div>
+				} else {
+					<ul class="reg-list">
+						for _, r := range mine {
+							<li>
+								<div class="reg-list__who">
+									@chip(r)
+									<div class="min-w-0">
+										<a class="reg-name" href={ templ.SafeURL("/nodes/" + r.NodeKey) }>{ r.DisplayName() }</a>
+										<div class="text-tertiary">{ summaryLine(r) }</div>
+									</div>
+								</div>
+								<div class="reg-list__state">
+									if missing := r.Build.Missing(); len(missing) > 0 {
+										if r.Build == nil {
+											<div class="tone-warn reg-strong"><span aria-hidden="true">▲ </span>No details yet</div>
+										} else {
+											<div class="tone-warn reg-strong"><span aria-hidden="true">▲ </span>{ plural(len(missing), "detail") } missing</div>
+											<div>{ capitalize(strings.Join(missing, ", ")) }</div>
+										}
+									} else {
+										<div class="tone-ok reg-strong"><span aria-hidden="true">● </span>Details complete</div>
+										<div>Updated { r.Build.UpdatedAt.Format("Jan 2, 2006") }</div>
+									}
+								</div>
+								<a class="button" href={ templ.SafeURL("/nodes/" + r.NodeKey + "/edit") } aria-label={ "Edit details for " + r.DisplayName() }>
+									if len(r.Build.Missing()) > 0 {
+										Add details
+									} else {
+										Edit details
+									}
+								</a>
+							</li>
+						}
+					</ul>
+				}
+			</div>
+			<aside class="connections-aside">
+				<section class="panel">
+					<h2>What your details do</h2>
+					<dl class="reg-why">
+						<div><dt>Power source</dt><dd>Helps tell a flat battery from a fault when a repeater goes quiet.</dd></div>
+						<div><dt>Antenna and height</dt><dd>Shows whether a weak signal is expected or worth checking.</dd></div>
+						<div><dt>Build changes</dt><dd>Explains a sudden jump or drop in signal.</dd></div>
+						<div><dt>Non-RF links</dt><dd>Keeps traffic that never went over the air out of the radio figures.</dd></div>
+					</dl>
+				</section>
+			</aside>
+		</div>
+	}
+}
+
+templ question(q *Link) {
+	<form class="panel reg-question" method="post" action={ templ.SafeURL("/nodes/" + q.MineKey + "/links") }>
+		<input type="hidden" name="other" value={ q.OtherKey }/>
+		<input type="hidden" name="from" value="home"/>
+		<h2>A question about your node</h2>
+		<p>
+			if q.OtherAnswered && isTrue(q.OtherNonRF) {
+				The operator of <strong>{ nameOr(q.OtherName, q.OtherKey) }</strong> says it has a non-RF link to your <strong>{ nameOr(q.MineName, q.MineKey) }</strong>. How do they reach each other?
+			} else {
+				The weekly report saw traffic pass between <strong>{ nameOr(q.MineName, q.MineKey) }</strong> and <strong>{ nameOr(q.OtherName, q.OtherKey) }</strong> that doesn’t look like radio. How do they reach each other?
+			}
+		</p>
+		<div class="reg-buttons">
+			<button class="button" name="answer" value="nonrf">Only by a non-RF link</button>
+			<button class="button" name="answer" value="both">Both radio and non-RF</button>
+			<button class="button" name="answer" value="radio">Only by radio</button>
+			<button class="button" name="answer" value="unsure">Not sure</button>
+		</div>
+		<p class="reg-hint">Your answer goes to admins and the signal figures. It isn’t published unless both operators agree. You can change it from the node’s page.</p>
+	</form>
+}
+
+func nameOr(name, key string) string {
+	return (&Radio{Name: name, NodeKey: key}).DisplayName()
+}
+
+// ---------- All nodes ----------
+
+templ allNodesPage(n nav, rows []nodeRow, show, q string) {
+	@shell(n, "All nodes") {
+		<div class="page-head">
+			<div>
+				<h1>All nodes</h1>
+				if isAdmin(n.User) {
+					<p class="page-head__summary">You’re an admin, so you can approve claims and fill in details for any node.</p>
+				}
+			</div>
+		</div>
+		<form class="reg-filters" method="get" action="/nodes">
+			<input type="search" name="q" value={ q } class="reg-input search-field" aria-label="Search nodes" placeholder="Name, owner or public key"/>
+			<div class="pills" role="group" aria-label="Filter">
+				@pill("", "All", show)
+				if isAdmin(n.User) {
+					@pill("claims", "Claims to approve", show)
+					@pill("links", "Links to confirm", show)
+				}
+				@pill("missing", "Missing details", show)
+				@pill("unclaimed", "Unclaimed", show)
+			</div>
+		</form>
+		if len(rows) == 0 {
+			<p class="panel">No nodes match.</p>
+		} else {
+			<table class="dtable reg-table">
+				<thead>
+					<tr>
+						<th scope="col">Node</th>
+						if n.User != nil {
+							<th scope="col">Owner</th>
+						}
+						<th scope="col">Power</th>
+						<th scope="col">Details</th>
+						if n.User != nil {
+							<th scope="col"><span class="visually-hidden">Actions</span></th>
+						}
+					</tr>
+				</thead>
+				<tbody>
+					for _, r := range rows {
+						<tr>
+							<td data-label="Node">
+								<span class="dtable__who">
+									@chip(r.Radio)
+									<a class="reg-name" href={ templ.SafeURL("/nodes/" + r.NodeKey) }>{ r.DisplayName() }</a>
+								</span>
+							</td>
+							if n.User != nil {
+								<td data-label="Owner">
+									if r.OwnerName != nil {
+										{ *r.OwnerName }
+									} else {
+										No one yet
+									}
+								</td>
+							}
+							<td data-label="Power">
+								if r.Build != nil && r.Build.Power != "" {
+									{ label(powers, r.Build.Power) }
+								} else {
+									Unknown
+								}
+							</td>
+							<td data-label="Details"><span class={ "reg-strong tone-" + r.Tone }><span aria-hidden="true">{ r.Icon + " " }</span>{ r.Needs }</span></td>
+							if n.User != nil {
+								<td class="dtable__actions">
+									if r.ClaimID != 0 {
+										<form method="post" action={ templ.SafeURL(fmt.Sprintf("/admin/claims/%d", r.ClaimID)) }>
+											<button class="button button--small" name="decision" value="approve" aria-label={ "Approve the claim on " + r.DisplayName() }>Approve</button>
+											<button class="button button--small button--danger" name="decision" value="reject" aria-label={ "Reject the claim on " + r.DisplayName() }>Reject</button>
+										</form>
+									} else if canEdit(n.User, r.Radio) {
+										<a class="button button--small" href={ templ.SafeURL("/nodes/" + r.NodeKey + "/edit") } aria-label={ "Edit details for " + r.DisplayName() }>Edit details</a>
+									}
+								</td>
+							}
+						</tr>
+					}
+				</tbody>
+			</table>
+		}
+	}
+}
+
+templ pill(value, text, show string) {
+	<button class="pill" name="show" value={ value } aria-pressed={ strconv.FormatBool(value == show) }>{ text }</button>
+}
+
+// ---------- Node page ----------
+
+templ fact(name, value string) {
+	<div><dt>{ name }</dt><dd>{ value }</dd></div>
+}
+
+// need shows a detail the reports are waiting for.
+templ need(name, value string) {
+	<div>
+		<dt>{ name }</dt>
+		if value == "" {
+			<dd class="text-tertiary">Not filled in</dd>
+		} else {
+			<dd>{ value }</dd>
+		}
+	</div>
+}
+
+templ nodePage(n nav, v nodeView) {
+	@shell(n, v.DisplayName()) {
+		if v.Saved {
+			<p class="reg-saved" role="status"><span class="tone-ok reg-strong"><span aria-hidden="true">✓ </span>Saved.</span> The next weekly report can use it.</p>
+		}
+		<div class="page-head">
+			<div>
+				<h1>{ v.DisplayName() }</h1>
+				<p class="reg-meta">
+					@chip(v.Radio)
+					<span>
+						if v.OwnerName != nil && n.User != nil {
+							{ roleText(v.Radio) + ", run by " + *v.OwnerName }
+						} else {
+							{ roleText(v.Radio) }
+						}
+					</span>
+					if v.LastHeard != nil {
+						<span class="text-tertiary">{ capitalize(heardText(v.LastHeard)) }</span>
+					}
+				</p>
+			</div>
+			if v.CanEdit {
+				<a class="button button--gold" href={ templ.SafeURL("/nodes/" + v.NodeKey + "/edit") }>Edit details</a>
+			} else if n.User != nil && v.OwnerID == nil {
+				<form method="post" action="/claim">
+					<input type="hidden" name="key" value={ v.NodeKey }/>
+					<button class="button button--gold">This is mine</button>
+				</form>
+			}
+		</div>
+		if v.CanEdit {
+			<div class="pills" role="group" aria-label="Preview as">
+				<span>Preview as</span>
+				<a class="pill reg-pill" href="?" { pressed(v.Private)... }>You and admins</a>
+				<a class="pill reg-pill" href="?as=public" { pressed(!v.Private)... }>Everyone else</a>
+			</div>
+		}
+		<div class="connections-layout">
+			<div class="connections-main reg-stack">
+				if b := v.Build; b == nil {
+					<section class="panel"><h2>The build</h2><p>Nobody has described this node yet.</p></section>
+				} else {
+					<section class="panel">
+						<h2>The build</h2>
+						<dl class="reg-facts">
+							if b.Status != "active" {
+								@fact("Status", label(statuses, b.Status))
+							}
+							@need("Hardware", b.Hardware)
+							@need("Antenna", antennaText(b))
+							@need("Height off the ground", withUnit(b.HeightFt, "ft"))
+							@need("Where", label(placements, b.Placement))
+							if b.Cable != "" {
+								@fact("Cable", b.Cable)
+							}
+							if b.Filter != "" {
+								@fact("Filter", b.Filter)
+							}
+							if b.AntennaDirection != "" {
+								@fact("Antenna direction", b.AntennaDirection)
+							}
+							if v.Private && b.TXPower != "" {
+								@fact("Transmit power (hidden)", b.TXPower)
+							}
+						</dl>
+					</section>
+					<section class="panel">
+						<h2>Power</h2>
+						<dl class="reg-facts">
+							@need("Source", label(powers, b.Power))
+							if b.Power == "solar" {
+								@need("Panel", withUnit(b.PanelW, "W"))
+								@need("Panel position", panelText(b))
+								@need("Winter shade", label(shades, b.Shade))
+							}
+							if b.Power == "solar" || b.Power == "battery" {
+								@need("Battery", withUnit(b.BatteryMAh, "mAh"))
+							}
+						</dl>
+					</section>
+					<section class="panel">
+						<h2>Build history</h2>
+						<ol class="reg-history">
+							for _, h := range v.History {
+								<li>
+									<span class="text-tertiary">{ formatDay(h.EffectiveFrom) }</span>
+									<span class="reg-strong">
+										if h.Note != "" {
+											{ h.Note }
+										} else {
+											First recorded
+										}
+									</span>
+								</li>
+							}
+						</ol>
+					</section>
+				}
+			</div>
+			<div class="connections-aside">
+				<section class="panel">
+					<h2>Location</h2>
+					@location(v)
+				</section>
+				if links := v.shownLinks(); len(links) > 0 {
+					<section class="panel">
+						<h2>Non-RF links</h2>
+						<ul class="reg-stack">
+							for _, l := range links {
+								<li>
+									<a class="reg-name" href={ templ.SafeURL("/nodes/" + l.OtherKey) }>{ nameOr(l.OtherName, l.OtherKey) }</a>
+									if v.Private {
+										<p>{ l.Summary() }</p>
+										if l.MineHow != "" {
+											<p>{ l.MineHow }</p>
+										}
+										if v.Admin && l.OtherHow != "" && l.OtherHow != l.MineHow {
+											<p>Other operator: { l.OtherHow }</p>
+										}
+										<p class="reg-hint">
+											if l.Public() {
+												Published: both operators agreed.
+											} else {
+												Not published.
+											}
+										</p>
+									}
+								</li>
+							}
+						</ul>
+					</section>
+				}
+			</div>
+		</div>
+	}
+}
+
+func pressed(on bool) templ.Attributes {
+	if on {
+		return templ.Attributes{"aria-current": "true"}
+	}
+	return nil
+}
+
+func coordinates(lat, lon float64) string { return fmt.Sprintf("%.5f, %.5f", lat, lon) }
+
+templ location(v nodeView) {
+	if lat, lon, ok := v.Position(); !ok {
+		<p>We don’t know where this node is.</p>
+	} else if v.Private {
+		<p class="reg-strong reg-bright">{ coordinates(lat, lon) }</p>
+		<p>
+			if v.Build == nil || v.Build.Lat == nil {
+				This is the position it advertises.
+			}
+			if c := v.County(); c != "" {
+				{ c } County.
+			}
+			Everyone else sees
+			switch v.PositionVisibility {
+				case "exact":
+					the exact position here.
+				case "rounded":
+					it to within 2 miles here.
+				default:
+					only the county here.
+			}
+		</p>
+	} else {
+		if c := v.County(); c != "" {
+			<p class="reg-strong reg-bright">{ c } County</p>
+		} else {
+			<p>Outside the counties we list.</p>
+		}
+		if plat, plon, shown := v.PublicPosition(); shown {
+			<p>
+				if v.PositionVisibility == "rounded" {
+					{ fmt.Sprintf("About %.2f, %.2f", plat, plon) }
+				} else {
+					{ coordinates(plat, plon) }
+				}
+			</p>
+		}
+	}
+}
+
+// ---------- Edit details ----------
+
+templ choices(name string, opts []option, chosen string) {
+	<div class="reg-choices">
+		for _, o := range opts {
+			<label><input type="radio" name={ name } value={ o.Value } checked?={ o.Value == chosen }/><span>{ o.Label }</span></label>
+		}
+	</div>
+}
+
+templ textField(form url.Values, name, title, mode, placeholder string) {
+	<label class="reg-field">
+		<span>{ title }</span>
+		<input class="reg-input" type="text" name={ name } value={ form.Get(name) } inputmode={ mode } placeholder={ placeholder } maxlength="200"/>
+	</label>
+}
+
+templ editPage(n nav, v editView) {
+	@shell(n, "Edit "+v.DisplayName()) {
+		<div class="reg-edit">
+			<div class="page-head">
+				<div>
+					<h1>{ v.DisplayName() }</h1>
+					<p>{ roleText(v.Radio) }. The first section is the most useful. Leave anything you don’t know empty.</p>
+				</div>
+			</div>
+			if len(v.Problems) > 0 {
+				<div class="conn__note" role="alert">
+					<strong>Nothing was saved yet</strong>
+					<ul>
+						for _, p := range v.Problems {
+							<li>{ p }</li>
+						}
+					</ul>
+				</div>
+			}
+			<form method="post" class="reg-form" id="details">
+				<section class="panel" aria-labelledby="s1">
+					<h2 id="s1">The build</h2>
+					<fieldset><legend>Status</legend>@choices("status", statuses, v.Form.Get("status"))</fieldset>
+					<div class="reg-row">
+						@textField(v.Form, "hardware", "Hardware", "text", "RAK WisBlock 4631")
+						<label class="reg-field">
+							<span>Antenna</span>
+							<select class="reg-input" name="antenna">
+								<option value="">Choose one</option>
+								for _, a := range antennas {
+									<option value={ a.Label } data-gain={ a.Gain } selected?={ a.Label == v.Form.Get("antenna") }>{ a.Label }</option>
+								}
+							</select>
+						</label>
+					</div>
+					<div class="reg-row">
+						@textField(v.Form, "gain", "Antenna gain (dBi)", "decimal", "")
+						@textField(v.Form, "height", "Height off the ground (ft)", "decimal", "")
+						<fieldset class="reg-field reg-field--wide"><legend>Where is the antenna?</legend>@choices("placement", placements, v.Form.Get("placement"))</fieldset>
+					</div>
+					<p class="reg-hint">Measure height from the ground to the antenna, not from sea level.</p>
+					<fieldset><legend>Power</legend>@choices("power", powers, v.Form.Get("power"))</fieldset>
+					<div class="reg-solar">
+						<div class="reg-solar__fields">
+							<div class="reg-row">
+								<div class="reg-only-solar reg-field">@textField(v.Form, "panel", "Panel size (W)", "decimal", "")</div>
+								@textField(v.Form, "battery", "Battery (mAh)", "numeric", "")
+							</div>
+							<div class="reg-only-solar reg-stack">
+								@textField(v.Form, "tilt", "Panel tilt: 0 is flat, 90 is upright", "decimal", "")
+								<fieldset>
+									<legend>Panel faces</legend>
+									<div class="reg-choices reg-choices--compass">
+										for _, f := range facings {
+											<label><input type="radio" name="facing" value={ f.Value } data-name={ f.Label } checked?={ f.Value == v.Form.Get("facing") }/><span><abbr title={ f.Label }>{ f.Value }</abbr></span></label>
+										}
+									</div>
+								</fieldset>
+								<fieldset><legend>Shade in winter</legend>@choices("shade", shades, v.Form.Get("shade"))</fieldset>
+							</div>
+						</div>
+						<div class="reg-only-solar reg-solar__picture" id="panel-picture" hidden>
+							<svg viewBox="0 0 220 230" aria-hidden="true" fill="none" stroke-linecap="round" stroke-linejoin="round">
+								<path d="M20 112H200" stroke="#6a6a70" stroke-width="2"></path>
+								<path d="M110 112V72" stroke="#9a9a9e" stroke-width="4"></path>
+								<g id="panel-tilt"><path d="M66 72H154" stroke="#f0f0f2" stroke-width="7"></path><path d="M110 64V42M103 49l7-7 7 7" stroke="#FFB81C" stroke-width="2.5"></path></g>
+								<circle cx="110" cy="180" r="36" stroke="#4a4a4f" stroke-width="2"></circle>
+								<path d="M110 138v8M110 214v8M68 180h8M144 180h8" stroke="#6a6a70" stroke-width="2"></path>
+								<g id="panel-facing"><path d="M110 194V156M102 165l8-9 8 9" stroke="#FFB81C" stroke-width="3"></path></g>
+								<text x="110" y="134" text-anchor="middle" font-size="13" font-weight="600" fill="#c8c8cc">N</text>
+							</svg>
+							<p id="panel-text" class="reg-strong reg-bright"></p>
+						</div>
+					</div>
+				</section>
+				<section class="panel" aria-labelledby="s3">
+					<h2 id="s3">Location</h2>
+					<p class="reg-hint">You and WPAmesh admins always see the exact position. Leave this empty to use the one your node advertises.</p>
+					<div class="reg-row">
+						@textField(v.Form, "lat", "Latitude", "text", "40.00000")
+						@textField(v.Form, "lon", "Longitude", "text", "-79.00000")
+					</div>
+					<fieldset>
+						<legend>What everyone else sees</legend>
+						@choices("position", positions, v.Form.Get("position"))
+						<p class="reg-hint">If your node advertises its position, other maps can still show it.</p>
+					</fieldset>
+				</section>
+				<details class="panel reg-more">
+					<summary>More RF details (optional)</summary>
+					<div class="reg-row">
+						@textField(v.Form, "cable", "Cable type and length", "text", "")
+						@textField(v.Form, "filter", "Filter", "text", "")
+						@textField(v.Form, "antenna_direction", "Antenna direction, if it has one", "text", "")
+						@textField(v.Form, "tx_power", "Transmit power (only you and admins see this)", "text", "")
+					</div>
+				</details>
+				<section class="panel" aria-labelledby="s4">
+					<h2 id="s4">What are you saving?</h2>
+					<fieldset>
+						<legend>Does this node have any non-RF links?</legend>
+						@choices("has_links", linkChoices, v.Form.Get("has_links"))
+						<p class="reg-hint">Any connection to another node that doesn’t go over the air. Add the links themselves below.</p>
+					</fieldset>
+					<fieldset>
+						<legend>Is this a change to the hardware?</legend>
+						@choices("why", []option{{"correct", "No, filling in or correcting details"}, {"changed", "Yes, I changed the build"}}, v.Form.Get("why"))
+						<p class="reg-hint">The report uses the date of a change to explain a jump or drop in signal.</p>
+					</fieldset>
+					<div class="reg-row reg-changed">
+						<label class="reg-field"><span>Date of the change</span><input class="reg-input" type="date" name="changed_on" value={ v.Form.Get("changed_on") } max={ v.Today }/></label>
+						<div class="reg-field reg-field--wide">@textField(v.Form, "note", "What changed?", "text", "Swapped the antenna")</div>
+					</div>
+					<div class="reg-buttons">
+						<button class="button button--gold">Save details</button>
+						<a class="button" href={ templ.SafeURL("/nodes/" + v.NodeKey) }>Cancel</a>
+					</div>
+				</section>
+			</form>
+			<section class="panel reg-form" id="links" aria-labelledby="s2">
+				<h2 id="s2">Non-RF links</h2>
+				<p class="reg-hint">Links save on their own. Save your other details first.</p>
+				if v.LinkProblem != "" {
+					<p class="conn__note" role="alert">{ v.LinkProblem }</p>
+				}
+				for _, l := range v.Links {
+					@linkForm(v, l)
+				}
+				@linkForm(v, nil)
+			</section>
+		</div>
+	}
+}
+
+templ linkForm(v editView, l *Link) {
+	<details class="reg-link">
+		<summary>
+			if l == nil {
+				Add a link
+			} else {
+				{ nameOr(l.OtherName, l.OtherKey) } <span class="text-tertiary">{ l.Summary() }</span>
+			}
+		</summary>
+		<form method="post" action={ templ.SafeURL("/nodes/" + v.NodeKey + "/links") } class="reg-form">
+			if l == nil {
+				<label class="reg-field"><span>Linked to</span><input class="reg-input" name="other" required placeholder="Name or public key" maxlength="200"/></label>
+			} else {
+				<input type="hidden" name="other" value={ l.OtherKey }/>
+			}
+			<fieldset>
+				<legend>Can they also hear each other by radio?</legend>
+				if l == nil {
+					@choices("radio", radioChoices, "unsure")
+				} else {
+					@choices("radio", radioChoices, l.MineRadio)
+				}
+			</fieldset>
+			<label class="reg-field">
+				<span>How are they linked? (only you and admins see this)</span>
+				if l == nil {
+					<input class="reg-input" name="how" maxlength="200"/>
+				} else {
+					<input class="reg-input" name="how" maxlength="200" value={ l.MineHow }/>
+				}
+			</label>
+			<label class="reg-check">
+				<input type="checkbox" name="publish" value="1" checked?={ l != nil && l.MinePublish }/>
+				<span><strong>Show this link publicly</strong><br/>Appears once the other operator agrees too. Leaving this off only stops us publishing your answer. Others may still work the link out from mesh traffic.</span>
+			</label>
+			<div class="reg-buttons">
+				<button class="button" name="answer" value="link">Save link</button>
+				if l != nil {
+					<button class="button" name="answer" value="radio">It’s only radio</button>
+				}
+			</div>
+		</form>
+	</details>
+}
+
+// ---------- Claiming ----------
+
+templ claimSearchPage(n nav, q string, found []*Radio, problem string) {
+	@shell(n, "Claim a node") {
+		<div class="reg-narrow reg-stack">
+			<div>
+				<h1 class="reg-title">Which node is yours?</h1>
+				<p>We already know most MeshCore repeaters our observers have heard.</p>
+			</div>
+			if problem != "" {
+				<p class="conn__note" role="alert">{ problem }</p>
+			}
+			<form method="get" action="/claim" class="reg-search">
+				<label class="reg-field"><span>Name or public key</span><input class="reg-input" type="search" name="q" value={ q }/></label>
+				<button class="button">Search</button>
+			</form>
+			if q != "" {
+				if len(found) == 0 {
+					<p>Nothing matches. You can add it with its public key below.</p>
+				} else {
+					<ul class="reg-list">
+						for _, r := range found {
+							<li>
+								<div class="reg-list__who">
+									@chip(r)
+									<div class="min-w-0"><span class="reg-name">{ r.DisplayName() }</span><div class="text-tertiary">{ roleText(r) } · { heardText(r.LastHeard) }</div></div>
+								</div>
+								if r.OwnerID == nil {
+									<form method="post" action="/claim"><input type="hidden" name="key" value={ r.NodeKey }/><button class="button" aria-label={ r.DisplayName() + " is mine" }>This is mine</button></form>
+								} else if *r.OwnerID == n.User.ID {
+									<span class="tone-ok reg-strong"><span aria-hidden="true">✓ </span>Yours</span>
+								} else {
+									<span class="text-tertiary">Already claimed</span>
+								}
+							</li>
+						}
+					</ul>
+				}
+			}
+			<details class="panel reg-more" open?={ q != "" && len(found) == 0 || problem != "" }>
+				<summary>Add a node by its public key</summary>
+				<form method="post" action="/claim" class="reg-form">
+					<p>It doesn’t have to be on the air yet.</p>
+					<label class="reg-field"><span>Public key</span><input class="reg-input mono" name="key" required maxlength="80" autocomplete="off"/></label>
+					<div class="reg-buttons"><button class="button">Add node</button></div>
+				</form>
+			</details>
+		</div>
+	}
+}
+
+templ command(text, what string) {
+	<div class="copy-row__box">
+		<code>{ text }</code>
+		<button type="button" class="button button--small" data-copy={ text } aria-label={ "Copy " + what }>Copy</button>
+	</div>
+}
+
+templ claimPage(n nav, c *Claim, checked bool) {
+	@shell(n, "Claim "+nameOr(c.NodeName, c.NodeKey)) {
+		<div class="reg-narrow reg-stack">
+			if c.Confirmed != nil {
+				<div>
+					<p class="tone-ok reg-strong"><span aria-hidden="true">✓ </span>Claimed</p>
+					<h1 class="reg-title">This node is yours</h1>
+					if c.How == "code" {
+						<p>We heard the code. You can change the name back now.</p>
+					}
+				</div>
+				<div class="reg-buttons">
+					<a class="button button--gold" href={ templ.SafeURL("/nodes/" + c.NodeKey + "/edit") }>Add its details</a>
+					<a class="button" href="/claim">Claim another node</a>
+				</div>
+			} else {
+				<div>
+					<h1 class="reg-title">Show us it’s yours</h1>
+					<p>Add this code to the node’s name for a few minutes. Only someone who controls <strong>{ nameOr(c.NodeName, c.NodeKey) }</strong> can do that.</p>
+				</div>
+				<ol class="reg-stack">
+					<li class="panel"><h2>1. Change the name</h2>@command("set name "+claimName(c.NodeName, c.Code), "the name command")</li>
+					<li class="panel"><h2>2. Send an advert</h2>@command("advert", "the advert command")</li>
+				</ol>
+				<p class="reg-hint">Run these from the node’s command line in the MeshCore app. You can also change the name in its settings.</p>
+				<div class="setup__wait" role="status">
+					<span>
+						if checked {
+							<strong>Not heard yet.</strong> It can take a few minutes for an advert to reach one of our observers.
+						} else {
+							<strong>Listening for the new name.</strong>
+						}
+						You can close this page. We’ll finish the claim when we hear it.
+					</span>
+				</div>
+				<form method="post" action={ templ.SafeURL("/claim/" + c.NodeKey + "/check") }><button class="button">Check now</button></form>
+				if c.AskAdmin {
+					<p>You’ve asked an admin to approve this. The code still works in the meantime.</p>
+				} else {
+					<form method="post" action={ templ.SafeURL("/claim/" + c.NodeKey + "/ask") }>
+						Can’t reach the node right now? <button class="link-button">Ask an admin to approve it</button>
+					</form>
+				}
+			}
+		</div>
+	}
+}

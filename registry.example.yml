@@ -1,0 +1,36 @@
+# Node registry - example configuration. Copy to registry.yml.
+listenAddr: ":8001"
+baseURL: "https://nodes.wpamesh.net"
+# At least 32 random characters, and not the MQTT server's
+sessionSecret: "change-me"
+
+# The MQTT server's database, with the registry's own account (see README)
+database:
+  host: "localhost:5432"
+  db: mesht_mqtt
+  user: node_registry
+  password: "your-database-password"
+
+# The same Discord application as the MQTT server. Add
+# <baseURL>/auth/discord/callback to its redirect URLs.
+oauth:
+  discord:
+    clientId: "your-discord-client-id"
+    clientSecret: "your-discord-client-secret"
+discord:
+  guildId: "your-discord-guild-id"
+  # adminRoleId: "1234567890123456789"
+
+# Names, positions and claim codes come from here. Newly heard repeaters in
+# these regions are added on their own; import the rest with -import-roster.
+# CoreScope must validate advert signatures (it does by default), because a
+# claim is proved by a signed name change.
+# coreScope:
+#   url: "https://scope.wpamesh.net"
+#   regions: ["PIT"]
+
+# Let people read node pages without logging in
+# publicPages: false
+
+# Turns on /api/export and /api/suspected-links for the weekly report
+# reportToken: "a-long-random-string"

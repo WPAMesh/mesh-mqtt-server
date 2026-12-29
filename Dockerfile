@@ -20,6 +20,14 @@ COPY . .
 
 # Build the application
 RUN go build -o main ./cmd/server
+RUN CGO_ENABLED=0 go build -o registry ./cmd/registry
+
+# The node registry: docker build --target registry
+FROM scratch AS registry
+LABEL maintainer="Amy Nagle <kabi-git@openmuffin.com>"
+COPY --from=build /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/
+COPY --from=build /build/registry /
+CMD ["/registry"]
 
 # Build a small image
 FROM scratch AS server

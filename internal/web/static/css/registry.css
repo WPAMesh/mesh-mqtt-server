@@ -1,0 +1,161 @@
+/* ========================================
+   Node registry (nodes.wpamesh.net). Loaded after theme.css.
+   ======================================== */
+
+.reg-gap { margin-top: 1rem; }
+.reg-strong { font-weight: 600; }
+.reg-bright { color: var(--mg-color-secondary); }
+.reg-title { font-size: 2.25rem; margin-bottom: 0.35rem; }
+.reg-hint { font-size: 0.875rem; color: var(--mg-color-tertiary); }
+.reg-name { color: var(--mg-color-secondary); font-weight: 600; font-size: 1.05rem; overflow-wrap: anywhere; }
+a.reg-name:hover { text-decoration: underline; }
+
+.reg-stack { display: flex; flex-direction: column; gap: 1.25rem; }
+.reg-buttons { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+.reg-narrow { max-width: 560px; margin: 0 auto; }
+.reg-edit { max-width: 800px; margin: 0 auto; }
+.reg-edit > * + * { margin-top: 1.25rem; }
+
+.reg-saved {
+  margin-bottom: 1.25rem;
+  padding: 0.75rem 1rem;
+  background: var(--wpa-surface);
+  border: 1px solid var(--wpa-line);
+  border-radius: 8px;
+}
+
+.reg-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 0.25rem 0.65rem; margin-top: 0.35rem; }
+
+.reg-question {
+  margin-bottom: 1.25rem;
+  border-color: #4a4a4f;
+
+  & h2 { margin-bottom: 0.35rem; }
+  & > p { max-width: 68ch; }
+  & strong { color: var(--mg-color-secondary); }
+  & .reg-buttons { margin: 0.9rem 0 0.75rem; }
+}
+
+.reg-why { display: flex; flex-direction: column; gap: 0.75rem; font-size: 0.875rem; }
+.reg-why dt { color: var(--mg-color-secondary); font-weight: 600; }
+
+/* Lists of nodes */
+.reg-list {
+  background: var(--wpa-surface);
+  border: 1px solid var(--wpa-line);
+  border-radius: 10px;
+
+  & > li {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.85rem 1.5rem;
+    padding: 1.1rem 1.25rem;
+    font-size: 0.875rem;
+  }
+
+  & > li + li { border-top: 1px solid var(--wpa-line); }
+}
+
+.reg-list__who { flex: 1 1 240px; min-width: 0; display: flex; align-items: flex-start; gap: 0.75rem; }
+.reg-list__state { flex: 1 1 240px; min-width: 0; }
+
+.reg-filters { display: flex; flex-wrap: wrap; gap: 0.75rem; align-items: center; margin-bottom: 1rem; }
+.reg-filters .pills { margin: 0; }
+.reg-pill { display: inline-flex; align-items: center; text-decoration: none; }
+.reg-pill[aria-current] { background: #2e2e32; border-color: var(--mg-color-light); color: var(--mg-color-secondary); font-weight: 700; }
+.reg-table form { display: inline; }
+.reg-table td { vertical-align: middle; }
+
+/* Facts */
+.reg-facts { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 1rem 1.5rem; }
+.reg-facts dt { font-size: 0.875rem; color: var(--mg-color-tertiary); }
+.reg-facts dd { color: var(--mg-color-secondary); font-weight: 600; overflow-wrap: anywhere; }
+.reg-facts dd.text-tertiary { color: var(--mg-color-tertiary); font-weight: 400; }
+
+.reg-history li { display: grid; grid-template-columns: 8.5rem minmax(0, 1fr); gap: 0.25rem 1rem; overflow-wrap: anywhere; }
+.reg-history li + li { border-top: 1px solid var(--wpa-line); margin-top: 0.8rem; padding-top: 0.8rem; }
+
+/* Forms */
+.reg-form { display: flex; flex-direction: column; gap: 1.25rem; }
+.reg-form .panel { display: flex; flex-direction: column; gap: 1.25rem; }
+.reg-form fieldset { border: 0; min-width: 0; }
+.reg-form .panel > h2, .reg-form > h2 { margin: 0; }
+.reg-form .panel > h2 + .reg-hint, .reg-form > h2 + .reg-hint { margin-top: -1rem; }
+.reg-form fieldset .reg-hint { margin-top: 0.4rem; }
+
+.reg-form legend,
+.reg-field > span,
+.reg-field > legend { display: block; margin-bottom: 0.4rem; color: var(--mg-color-secondary); font-weight: 600; }
+
+.reg-row { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 1.25rem; }
+.reg-field { flex: 1 1 200px; min-width: 0; }
+.reg-stack > .reg-field, .reg-form > .reg-field { flex: none; }
+.reg-field--wide { flex: 1.6 1 280px; }
+
+.reg-input {
+  width: 100%;
+  min-height: 44px;
+  padding: 0 0.75rem;
+  background: var(--wpa-bar);
+  border: 1px solid #6a6a70;
+  border-radius: 6px;
+  color: var(--mg-color-secondary);
+
+  &::placeholder { color: #8a8a90; }
+}
+
+/* Radio buttons drawn as a row of buttons */
+.reg-choices { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+.reg-choices--compass { display: grid; grid-template-columns: repeat(4, 48px); }
+.reg-choices label { position: relative; cursor: pointer; }
+.reg-choices input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
+.reg-choices span {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  padding: 0 1rem;
+  border: 1px solid #6a6a70;
+  border-radius: 6px;
+}
+.reg-choices abbr { text-decoration: none; }
+.reg-choices--compass span { padding: 0; }
+.reg-choices input:checked + span {
+  background: #2e2e32;
+  border-color: var(--mg-color-secondary);
+  box-shadow: inset 0 0 0 1px var(--mg-color-secondary);
+  color: var(--mg-color-secondary);
+  font-weight: 700;
+}
+.reg-choices input:focus-visible + span { outline: 2px solid var(--mg-color-primary); outline-offset: 2px; }
+
+.reg-check { display: flex; align-items: flex-start; gap: 0.75rem; cursor: pointer; }
+.reg-check input { flex: none; width: 22px; height: 22px; margin-top: 1px; accent-color: var(--mg-color-primary); }
+.reg-check strong { color: var(--mg-color-secondary); }
+
+/* Questions that only apply to some answers */
+.reg-solar { display: none; flex-wrap: wrap; gap: 1.25rem 1.5rem; padding: 1rem; background: var(--wpa-surface-head); border: 1px solid var(--wpa-line); border-radius: 8px; }
+.reg-solar__fields { flex: 2 1 300px; min-width: 0; display: flex; flex-direction: column; gap: 1.25rem; }
+.reg-solar__picture { flex: 1 1 200px; flex-direction: column; align-items: center; justify-content: center; gap: 0.5rem; text-align: center; }
+.reg-solar__picture svg { width: 100%; max-width: 220px; }
+.reg-form:has([name="power"][value="solar"]:checked) .reg-solar,
+.reg-form:has([name="power"][value="battery"]:checked) .reg-solar { display: flex; }
+.reg-form:has([name="power"][value="battery"]:checked) .reg-only-solar { display: none; }
+.reg-solar__picture:not([hidden]) { display: flex; }
+.reg-changed { display: none; }
+.reg-form:has([name="why"][value="changed"]:checked) .reg-changed { display: flex; }
+
+.reg-more summary, .reg-link summary { cursor: pointer; color: var(--mg-color-secondary); font-weight: 600; min-height: 24px; }
+.reg-more[open] summary, .reg-link[open] summary { margin-bottom: 1.25rem; }
+.reg-form .reg-more { display: block; }
+.reg-link { border-top: 1px solid var(--wpa-line); padding-top: 1rem; }
+.reg-link summary span { font-weight: 400; margin-left: 0.35rem; }
+
+.reg-search { display: flex; align-items: flex-end; gap: 0.5rem; }
+
+@media (max-width: 899px) {
+  .reg-title { font-size: 2rem; }
+  .reg-table form { display: flex; gap: 0.5rem; flex: 1 1 auto; }
+  .reg-history li { grid-template-columns: minmax(0, 1fr); }
+}

@@ -12,7 +12,6 @@ import (
 	"github.com/go-viper/mapstructure/v2"
 	"github.com/jmoiron/sqlx"
 	sloghelper "github.com/kabili207/slog-helper"
-	"github.com/kabili207/mesh-mqtt-server/pkg/auth"
 	cfg "github.com/kabili207/mesh-mqtt-server/pkg/config"
 	"github.com/kabili207/mesh-mqtt-server/pkg/discord"
 	"github.com/kabili207/mesh-mqtt-server/pkg/hooks"
@@ -40,10 +39,6 @@ func run() error {
 	}
 
 	sloghelper.InitFromConfig(config.LogLevel, config.LogFormat, "")
-
-	// Generate hash and salt
-	hash, salt := auth.GenerateHashAndSalt("YhyxnE4QPUGZ7^oGJ@zb")
-	fmt.Printf("Hash: %s\nSalt%s\n", hash, salt)
 
 	database, err := setupDatabase(*config)
 	if err != nil {

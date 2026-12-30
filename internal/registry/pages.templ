@@ -24,6 +24,9 @@ templ shell(n nav, title string) {
 								<li><a href="/" { current(n, "mine")... }>My nodes</a></li>
 							}
 							<li><a href="/nodes" { current(n, "all")... }>All nodes</a></li>
+							if n.User != nil {
+								<li><a href="/bridges" { current(n, "bridges")... }>Shared bridges</a></li>
+							}
 						</ul>
 						<div class="site-nav__account">
 							if n.User != nil {
@@ -99,7 +102,7 @@ templ loginPage(errorCode string, public bool) {
 
 // ---------- My nodes ----------
 
-templ myNodesPage(n nav, mine []*Radio, questions []*Link) {
+templ myNodesPage(n nav, mine []*Radio, questions []*Link, onBridge []*Member) {
 	@shell(n, "My nodes") {
 		<div class="connections-layout">
 			<div class="connections-main">
@@ -125,6 +128,9 @@ templ myNodesPage(n nav, mine []*Radio, questions []*Link) {
 				</div>
 				for _, q := range questions {
 					@question(q)
+				}
+				for _, m := range onBridge {
+					@bridgeQuestion(m)
 				}
 				if len(mine) == 0 {
 					<div class="panel">
@@ -200,7 +206,7 @@ templ question(q *Link) {
 			<button class="button" name="answer" value="radio">Only by radio</button>
 			<button class="button" name="answer" value="unsure">Not sure</button>
 		</div>
-		<p class="reg-hint">Your answer goes to admins and the signal figures. It isn’t published unless both operators agree. You can change it from the node’s page.</p>
+		<p class="reg-hint">Your answer goes to admins and the signal figures. It isn’t published unless both operators agree. If they’re on the same shared bridge, ask for its join link instead and we’ll stop asking.</p>
 	</form>
 }
 
@@ -422,14 +428,27 @@ templ nodePage(n nav, v nodeView) {
 					<h2>Location</h2>
 					@location(v)
 				</section>
-				if links := v.shownLinks(); len(links) > 0 {
-					<section class="panel">
-						<h2>Non-RF links</h2>
-						<ul class="reg-stack">
-							for _, l := range links {
-								<li>
-									<a class="reg-name" href={ templ.SafeURL("/nodes/" + l.OtherKey) }>{ nameOr(l.OtherName, l.OtherKey) }</a>
-									if v.Private {
+				if v.Private {
+					if len(v.Links) > 0 || len(v.Bridges) > 0 {
+						<section class="panel">
+							<h2>Non-RF links</h2>
+							<ul class="reg-stack">
+								for _, m := range v.Bridges {
+									<li>
+										<a class="reg-name" href={ bridgeURL(m.BridgeID) }>{ m.BridgeName }</a>
+										<p>Shared bridge</p>
+										<p class="reg-hint">
+											if m.Publish {
+												Shows links to members who also agreed.
+											} else {
+												Not published.
+											}
+										</p>
+									</li>
+								}
+								for _, l := range v.Links {
+									<li>
+										<a class="reg-name" href={ templ.SafeURL("/nodes/" + l.OtherKey) }>{ nameOr(l.OtherName, l.OtherKey) }</a>
 										<p>{ l.Summary() }</p>
 										if l.MineHow != "" {
 											<p>{ l.MineHow }</p>
@@ -444,8 +463,17 @@ templ nodePage(n nav, v nodeView) {
 												Not published.
 											}
 										</p>
-									}
-								</li>
+									</li>
+								}
+							</ul>
+						</section>
+					}
+				} else if links := v.publicLinks(); len(links) > 0 {
+					<section class="panel">
+						<h2>Non-RF links</h2>
+						<ul class="reg-stack">
+							for _, l := range links {
+								<li><a class="reg-name" href={ templ.SafeURL("/nodes/" + l.Key) }>{ l.Name }</a></li>
 							}
 						</ul>
 					</section>
@@ -655,7 +683,10 @@ templ editPage(n nav, v editView) {
 			</form>
 			<section class="panel reg-form" id="links" aria-labelledby="s2">
 				<h2 id="s2">Non-RF links</h2>
-				<p class="reg-hint">Links save on their own. Save your other details first.</p>
+				<p class="reg-hint">These save on their own. Save your other details first.</p>
+				for _, m := range v.Bridges {
+					<p class="reg-link"><a class="reg-name" href={ bridgeURL(m.BridgeID) }>{ m.BridgeName }</a> <span class="text-tertiary">Shared bridge. Change it on its own page.</span></p>
+				}
 				if v.LinkProblem != "" {
 					<p class="conn__note" role="alert">{ v.LinkProblem }</p>
 				}
@@ -663,6 +694,7 @@ templ editPage(n nav, v editView) {
 					@linkForm(v, l)
 				}
 				@linkForm(v, nil)
+				<p class="reg-hint">A link joins two nodes, like a cable. If several nodes share one connection, use a <a href="/bridges">shared bridge</a> so each only has to join once.</p>
 			</section>
 		</div>
 	}
@@ -672,7 +704,7 @@ templ linkForm(v editView, l *Link) {
 	<details class="reg-link">
 		<summary>
 			if l == nil {
-				Add a link
+				Add a link to one node
 			} else {
 				{ nameOr(l.OtherName, l.OtherKey) } <span class="text-tertiary">{ l.Summary() }</span>
 			}
@@ -699,6 +731,11 @@ templ linkForm(v editView, l *Link) {
 					<input class="reg-input" name="how" maxlength="200" value={ l.MineHow }/>
 				}
 			</label>
+			if l == nil {
+				@dateFields("", "")
+			} else {
+				@dateFields(dateValue(l.Since), dateValue(l.Until))
+			}
 			<label class="reg-check">
 				<input type="checkbox" name="publish" value="1" checked?={ l != nil && l.MinePublish }/>
 				<span><strong>Show this link publicly</strong><br/>Appears once the other operator agrees too. Leaving this off only stops us publishing your answer. Others may still work the link out from mesh traffic.</span>

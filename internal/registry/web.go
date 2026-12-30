@@ -25,6 +25,8 @@ type Server struct {
 	Store  *Store
 	Login  *login.Service
 	Syncer *Syncer
+	// BaseURL is the public address, used in join links.
+	BaseURL string
 	// Public lets people read node pages without logging in.
 	Public bool
 	// ReportToken guards the API. The API is off while it's empty.
@@ -53,6 +55,13 @@ func (s *Server) Handler() http.Handler {
 	get(node+"/edit", s.member(s.editPage))
 	post(node+"/edit", s.member(s.saveDetails))
 	post(node+"/links", s.member(s.saveLink))
+	get("/bridges", s.member(s.bridgeList))
+	post("/bridges", s.member(s.bridgeCreate))
+	get("/bridges/{id:[0-9]+}", s.member(s.bridgePage))
+	post("/bridges/{id:[0-9]+}", s.member(s.bridgeAction))
+	post("/bridges/{id:[0-9]+}/answer", s.member(s.bridgeAnswer))
+	get("/join/{token:"+tokenChars+"}", s.member(s.joinPage))
+	post("/join/{token:"+tokenChars+"}", s.member(s.join))
 	get("/claim", s.member(s.claimSearch))
 	post("/claim", s.member(s.claimStart))
 	get("/claim/{key:[0-9a-f]{64}}", s.member(s.claimPage))
@@ -81,6 +90,9 @@ func (s *Server) member(h handler) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		u := s.user(r)
 		if u == nil {
+			if r.Method == http.MethodGet && joinPath.MatchString(r.URL.Path) {
+				s.rememberJoin(w, r.URL.Path, 900)
+			}
 			http.Redirect(w, r, "/login", http.StatusSeeOther)
 			return
 		}
@@ -147,6 +159,13 @@ func (s *Server) loginPage(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) myNodes(w http.ResponseWriter, r *http.Request, u *models.User) error {
+	if c, err := r.Cookie(nextCookie); err == nil {
+		s.rememberJoin(w, "", -1)
+		if joinPath.MatchString(c.Value) {
+			http.Redirect(w, r, c.Value, http.StatusSeeOther)
+			return nil
+		}
+	}
 	mine, err := s.Store.OwnedBy(r.Context(), u.ID)
 	if err != nil {
 		return err
@@ -155,7 +174,11 @@ func (s *Server) myNodes(w http.ResponseWriter, r *http.Request, u *models.User)
 	if err != nil {
 		return err
 	}
-	return render(w, r, myNodesPage(nav{User: u, Active: "mine"}, mine, questions))
+	onBridge, err := s.Store.BridgeQuestions(r.Context(), u.ID)
+	if err != nil {
+		return err
+	}
+	return render(w, r, myNodesPage(nav{User: u, Active: "mine"}, mine, questions, onBridge))
 }
 
 type nodeRow struct {
@@ -186,7 +209,7 @@ func (s *Server) allNodes(w http.ResponseWriter, r *http.Request, u *models.User
 	}
 	show, q := r.URL.Query().Get("show"), strings.ToLower(strings.TrimSpace(r.URL.Query().Get("q")))
 	if isAdmin(u) {
-		ls, err := s.Store.AllLinks(r.Context())
+		ls, err := s.Store.Unexplained(r.Context())
 		if err != nil {
 			return err
 		}
@@ -195,9 +218,7 @@ func (s *Server) allNodes(w http.ResponseWriter, r *http.Request, u *models.User
 			byKey[x.NodeKey] = x.ID
 		}
 		for _, l := range ls {
-			if l.Suspected != nil && !l.MineAnswered && !l.OtherAnswered {
-				linked[l.MineID], linked[byKey[l.OtherKey]] = true, true
-			}
+			linked[l.MineID], linked[byKey[l.OtherKey]] = true, true
 		}
 	}
 	var rows []nodeRow
@@ -247,8 +268,16 @@ func (s *Server) nodePage(w http.ResponseWriter, r *http.Request, u *models.User
 	if err != nil {
 		return err
 	}
+	partners, err := s.Store.PublicPartners(r.Context(), radio.ID)
+	if err != nil {
+		return err
+	}
+	bridges, err := s.Store.MembershipsOf(r.Context(), radio.ID)
+	if err != nil {
+		return err
+	}
 	return render(w, r, nodePage(nav{User: u}, nodeView{
-		Radio: radio, History: history, Links: links, CanEdit: canEdit(u, radio), Admin: isAdmin(u),
+		Partners: partners, Bridges: bridges, Radio: radio, History: history, Links: links, CanEdit: canEdit(u, radio), Admin: isAdmin(u),
 		Private: canEdit(u, radio) && r.URL.Query().Get("as") != "public", Saved: r.URL.Query().Has("saved"),
 	}))
 }
@@ -278,11 +307,15 @@ func (s *Server) renderEdit(w http.ResponseWriter, r *http.Request, u *models.Us
 	if err != nil {
 		return err
 	}
+	bridges, err := s.Store.MembershipsOf(r.Context(), radio.ID)
+	if err != nil {
+		return err
+	}
 	if problems != nil || linkProblem != "" {
 		w.WriteHeader(http.StatusUnprocessableEntity)
 	}
 	return render(w, r, editPage(nav{User: u}, editView{
-		Radio: radio, Form: v, Problems: problems, Links: links, LinkProblem: linkProblem,
+		Radio: radio, Form: v, Problems: problems, Links: links, Bridges: bridges, LinkProblem: linkProblem,
 		Admin: isAdmin(u), Today: s.today().Format(time.DateOnly),
 	}))
 }
@@ -334,7 +367,10 @@ func parseAnswer(v url.Values) (Answer, bool) {
 		if a.Radio == "" {
 			a.Radio = "unsure"
 		}
-		return a, label(radioChoices, a.Radio) != ""
+		var ok bool
+		a.Dated = true
+		a.Since, a.Until, ok = parseDates(v)
+		return a, ok && label(radioChoices, a.Radio) != ""
 	default:
 		return a, false
 	}
@@ -353,7 +389,7 @@ func (s *Server) saveLink(w http.ResponseWriter, r *http.Request, u *models.User
 	}
 	a, ok := parseAnswer(r.PostForm)
 	if !ok {
-		return fail("Pick one of the choices, and keep the description under 200 characters.")
+		return fail("Check the choices and dates, and keep the description under 200 characters.")
 	}
 	other, err := s.Store.ByNameOrKey(r.Context(), r.PostForm.Get("other"))
 	if errors.Is(err, ErrNotFound) {
@@ -524,7 +560,27 @@ type exportLink struct {
 	AnswerB   *exportAnswer `json:"answer_b"`
 	// Public is whether operators' answers may be published. Links seen in
 	// mesh traffic are the report's own finding and don't depend on it.
-	Public bool `json:"answers_public"`
+	Public bool    `json:"answers_public"`
+	Since  *string `json:"since"`
+	Until  *string `json:"until"`
+}
+
+// exportPath says packets can get from one node to another over a bridge both
+// are on. It never says which bridge, or how it works.
+type exportPath struct {
+	From   string  `json:"from"`
+	To     string  `json:"to"`
+	Since  *string `json:"since"`
+	Until  *string `json:"until"`
+	Public bool    `json:"public"`
+}
+
+func exportDay(t *time.Time) *string {
+	if t == nil {
+		return nil
+	}
+	d := t.Format(time.DateOnly)
+	return &d
 }
 
 // export gives the report everything it can use. How links are made and
@@ -538,7 +594,8 @@ func (s *Server) export(ctx context.Context, w http.ResponseWriter, _ *http.Requ
 		Generated time.Time    `json:"generated"`
 		Nodes     []exportNode `json:"nodes"`
 		Links     []exportLink `json:"links"`
-	}{Generated: time.Now().UTC(), Nodes: []exportNode{}, Links: []exportLink{}}
+		Paths     []exportPath `json:"bridge_paths"`
+	}{Generated: time.Now().UTC(), Nodes: []exportNode{}, Links: []exportLink{}, Paths: []exportPath{}}
 	for _, r := range rs {
 		if r.Build == nil && r.OwnerID == nil && r.HasLinks == "" {
 			continue // nothing the report doesn't already know
@@ -563,7 +620,7 @@ func (s *Server) export(ctx context.Context, w http.ResponseWriter, _ *http.Requ
 		return err
 	}
 	for _, l := range ls {
-		e := exportLink{A: l.MineKey, B: l.OtherKey, Suspected: l.Suspected != nil, Public: l.Public()}
+		e := exportLink{A: l.MineKey, B: l.OtherKey, Suspected: l.Suspected != nil, Public: l.Public(), Since: exportDay(l.Since), Until: exportDay(l.Until)}
 		if l.MineAnswered {
 			e.AnswerA = &exportAnswer{l.MineNonRF, l.MineRadio}
 		}
@@ -571,6 +628,13 @@ func (s *Server) export(ctx context.Context, w http.ResponseWriter, _ *http.Requ
 			e.AnswerB = &exportAnswer{l.OtherNonRF, l.OtherRadio}
 		}
 		out.Links = append(out.Links, e)
+	}
+	ps, err := s.Store.Paths(ctx)
+	if err != nil {
+		return err
+	}
+	for _, p := range ps {
+		out.Paths = append(out.Paths, exportPath{p.FromKey, p.ToKey, exportDay(p.Since), exportDay(p.Until), p.Public})
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.Header().Set("Cache-Control", "no-store")

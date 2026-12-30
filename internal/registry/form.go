@@ -32,6 +32,7 @@ var (
 	shades       = []option{{"none", "None"}, {"some", "Some"}, {"lots", "A lot"}, {"unsure", "Not sure"}}
 	linkChoices  = []option{{"no", "No"}, {"yes", "Yes"}, {"unsure", "Not sure"}}
 	radioChoices = []option{{"never", "Never"}, {"sometimes", "Sometimes"}, {"usually", "Usually"}, {"unsure", "Not sure"}}
+	directions   = []option{{"both", "Sends and receives"}, {"sends", "Only sends"}, {"receives", "Only receives"}}
 	positions    = []option{{"county", "County only"}, {"rounded", "Within 2 miles"}, {"exact", "Exact position"}}
 	antennas     = []antennaGroup{
 		{"Popular antennas", []antennaOption{
@@ -94,6 +95,30 @@ func detailsForm(r *Radio) url.Values {
 		}
 	}
 	return v
+}
+
+// parseDates reads the optional start and end of a link or membership.
+func parseDates(v url.Values) (since, until *time.Time, ok bool) {
+	for _, f := range []struct {
+		name string
+		to   **time.Time
+	}{{"since", &since}, {"until", &until}} {
+		if s := strings.TrimSpace(v.Get(f.name)); s != "" {
+			d, err := time.Parse(time.DateOnly, s)
+			if err != nil {
+				return nil, nil, false
+			}
+			*f.to = &d
+		}
+	}
+	return since, until, since == nil || until == nil || !until.Before(*since)
+}
+
+func dateValue(t *time.Time) string {
+	if t == nil {
+		return ""
+	}
+	return t.Format(time.DateOnly)
 }
 
 type details struct {

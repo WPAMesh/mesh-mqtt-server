@@ -340,7 +340,7 @@ type browser struct {
 }
 
 func newBrowser(t *testing.T, s *Store) *browser {
-	app := &Server{Store: s, ReportToken: "report-token", Login: login.New(login.Options{
+	app := &Server{Store: s, BaseURL: "https://nodes.example", ReportToken: "report-token", Login: login.New(login.Options{
 		BaseURL: "https://nodes.example", SessionName: "n", SessionSecret: "test", Users: NewMembers(s.db), Tokens: NoTokens{}})}
 	return &browser{t, app, app.Handler()}
 }

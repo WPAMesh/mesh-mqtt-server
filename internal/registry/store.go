@@ -381,7 +381,7 @@ func (s *Store) ImportObserverClaims(ctx context.Context) error {
 
 // linkColumns reads a link from the side of radio m; o is the other end.
 const selectLinks = `
-SELECT l.id, l.suspected_at, m.id AS mine_id, m.node_key AS mine_key, m.name AS mine_name,
+SELECT l.id, l.suspected_at, l.since, l.until, m.id AS mine_id, m.node_key AS mine_key, m.name AS mine_name,
 	o.node_key AS other_key, o.name AS other_name,
 	ma.link_id IS NOT NULL AS mine_answered, ma.non_rf AS mine_non_rf, COALESCE(ma.radio, '') AS mine_radio,
 	COALESCE(ma.how, '') AS mine_how, COALESCE(ma.publish, FALSE) AS mine_publish,
@@ -409,7 +409,17 @@ func (s *Store) LinksOf(ctx context.Context, radioID int64) ([]*Link, error) {
 // suspects or the other operator declared, that they haven't answered.
 func (s *Store) Questions(ctx context.Context, userID int) ([]*Link, error) {
 	return s.links(ctx, `JOIN registry.claims c ON c.radio_id = m.id AND c.confirmed_at IS NOT NULL AND c.user_id = $1
-		WHERE ma.link_id IS NULL AND (l.suspected_at IS NOT NULL OR oa.non_rf) ORDER BY l.id`, userID)
+		WHERE ma.link_id IS NULL AND (oa.non_rf OR (l.suspected_at IS NOT NULL AND `+notOnOneBridge+`)) ORDER BY l.id`, userID)
+}
+
+// notOnOneBridge leaves out pairs that a shared bridge already explains.
+const notOnOneBridge = `NOT EXISTS (SELECT 1 FROM registry.bridge_members x JOIN registry.bridge_members y ON y.bridge_id = x.bridge_id
+			WHERE x.radio_id = l.radio_a AND y.radio_id = l.radio_b AND x.state = 'in' AND y.state = 'in'
+			AND (x.until IS NULL OR x.until > CURRENT_DATE) AND (y.until IS NULL OR y.until > CURRENT_DATE))`
+
+// Unexplained lists suspected links nobody has answered.
+func (s *Store) Unexplained(ctx context.Context) ([]*Link, error) {
+	return s.links(ctx, `WHERE m.id = l.radio_a AND l.suspected_at IS NOT NULL AND ma.link_id IS NULL AND oa.link_id IS NULL AND `+notOnOneBridge+` ORDER BY l.id`)
 }
 
 // AllLinks lists every link once.
@@ -438,6 +448,10 @@ type Answer struct {
 	Radio   string
 	How     string
 	Publish bool
+	// Since and Until apply to the link itself, so either operator can set
+	// them. They're only saved when Dated is true.
+	Dated        bool
+	Since, Until *time.Time
 }
 
 // AnswerLink records an operator's answer for their end, and for the other
@@ -450,6 +464,11 @@ func (s *Store) AnswerLink(ctx context.Context, mine, other int64, userID int, a
 		id, err := upsertLink(ctx, tx, mine, other, false)
 		if err != nil {
 			return err
+		}
+		if a.Dated {
+			if _, err := tx.ExecContext(ctx, `UPDATE registry.links SET since = $2, until = $3 WHERE id = $1`, id, a.Since, a.Until); err != nil {
+				return err
+			}
 		}
 		_, err = tx.ExecContext(ctx, `INSERT INTO registry.link_answers (link_id, radio_id, non_rf, radio, how, publish, answered_by)
 			SELECT $1, r.id, $4, $5, $6, $7, $8 FROM registry.radios r WHERE r.id = $2 OR (r.id = $3 AND EXISTS (

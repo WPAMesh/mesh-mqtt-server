@@ -330,13 +330,23 @@ CREATE SCHEMA registry AUTHORIZATION node_registry;
 GRANT USAGE ON SCHEMA public TO node_registry;
 GRANT SELECT (id, display_name, discord_id, mqtt_user, is_superuser, is_admin), REFERENCES (id) ON users TO node_registry;
 GRANT INSERT (display_name, discord_id, mqtt_user, password_hash, salt), UPDATE (is_admin) ON users TO node_registry;
-GRANT SELECT ON observer_claims TO node_registry;
+GRANT SELECT ON observer_claims, mc_bridge_nodes TO node_registry;
 ```
 
 A claim is proved by putting a code in the node's name and sending an advert. Adverts are signed, and
 CoreScope drops ones with a bad signature, so only someone holding the node's key can change its name there.
 
+Non-RF links come in two kinds. A link joins two nodes, like a cable, and each operator confirms their own
+end. A shared bridge has any number of nodes, and each joins once through a join link. Bridges on the MQTT
+server fill themselves in from `mc_bridge_nodes`, where that server records the repeaters and room servers whose
+packets it could decode. A node using another key on the same topic can't be decoded, so it's never put on the
+bridge. If a node's client ID doesn't contain its public key, its owner is asked first, because a bridge with
+`bridge.source` set to `logRx` also passes on adverts it only heard. This needs the MQTT server at migration 16
+or later; until then the registry logs a warning and skips it.
+
 With `reportToken` set, the weekly report can read `GET /api/export` and post pairs it suspects of a non-RF
 link to `POST /api/suspected-links` as `[{"a": "<key>", "b": "<key>"}]`. Both take
-`Authorization: Bearer <reportToken>`. The export never includes how a link is made or transmit power, and
+`Authorization: Bearer <reportToken>`. `links` holds what operators
+said about each pair, and `bridge_paths` says which nodes can reach each other over a shared bridge, in each
+direction, and when. The export never includes bridge names, how a link is made or transmit power, and
 anything in `position_private` must not be published.

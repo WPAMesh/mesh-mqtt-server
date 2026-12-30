@@ -116,7 +116,7 @@ func run() error {
 	go syncer.Run(ctx, 5*time.Minute)
 
 	app := &registry.Server{
-		Store: store, Syncer: syncer, Public: cfg.PublicPages, ReportToken: cfg.ReportToken, Zone: zone,
+		Store: store, Syncer: syncer, BaseURL: cfg.BaseURL, Public: cfg.PublicPages, ReportToken: cfg.ReportToken, Zone: zone,
 		Login: login.New(login.Options{
 			BaseURL: cfg.BaseURL, SessionName: "wpamesh_nodes", SessionSecret: cfg.SessionSecret,
 			OAuth: cfg.OAuth.Discord, Discord: cfg.Discord,

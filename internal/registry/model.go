@@ -139,6 +139,8 @@ func (r *Radio) County() string {
 type Link struct {
 	ID        int64      `db:"id"`
 	Suspected *time.Time `db:"suspected_at"`
+	Since     *time.Time `db:"since"`
+	Until     *time.Time `db:"until"`
 	MineID    int64      `db:"mine_id"`
 	MineKey   string     `db:"mine_key"`
 	MineName  string     `db:"mine_name"`
@@ -160,14 +162,19 @@ type Link struct {
 func isTrue(b *bool) bool  { return b != nil && *b }
 func isFalse(b *bool) bool { return b != nil && !*b }
 
+// Ended reports whether the link is over.
+func (l *Link) Ended() bool { return l.Until != nil && !l.Until.After(time.Now()) }
+
 // Public reports whether both operators confirmed the link and agreed to show it.
 func (l *Link) Public() bool {
-	return isTrue(l.MineNonRF) && isTrue(l.OtherNonRF) && l.MinePublish && l.OtherPublish
+	return isTrue(l.MineNonRF) && isTrue(l.OtherNonRF) && l.MinePublish && l.OtherPublish && !l.Ended()
 }
 
 // Summary says what the two operators' answers add up to.
 func (l *Link) Summary() string {
 	switch {
+	case l.Ended():
+		return "Ended " + formatDay(l.Until) + "."
 	case isTrue(l.MineNonRF) && isTrue(l.OtherNonRF):
 		return "Both operators confirmed it."
 	case isTrue(l.MineNonRF) && isFalse(l.OtherNonRF), isFalse(l.MineNonRF) && isTrue(l.OtherNonRF):

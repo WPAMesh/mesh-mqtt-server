@@ -168,3 +168,6 @@ a.reg-name:hover { text-decoration: underline; }
   .reg-table form { display: flex; gap: 0.5rem; flex: 1 1 auto; }
   .reg-history li { grid-template-columns: minmax(0, 1fr); }
 }
+
+.reg-hint a, .panel p a:not(.button, .reg-name) { color: var(--mg-color-primary); text-decoration: underline; }
+.reg-form .reg-link:first-of-type { border-top: 0; padding-top: 0; }

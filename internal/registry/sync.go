@@ -26,6 +26,7 @@ type Syncer struct {
 	client http.Client
 	mu     sync.Mutex
 	last   time.Time
+	warned bool
 }
 
 // Run syncs now and then every interval, until ctx ends.
@@ -77,6 +78,14 @@ func (s *Syncer) Sync(ctx context.Context, maxAge time.Duration) error {
 	if err := s.Store.ImportObserverClaims(ctx); err != nil {
 		return err
 	}
+	ready, err := s.Store.SyncBridgeNodes(ctx)
+	if err != nil {
+		return err
+	}
+	if !ready && !s.warned {
+		slog.Warn("MQTT bridge members aren't filled in: the MQTT server needs updating, or this account needs SELECT on mc_bridge_nodes")
+	}
+	s.warned = !ready
 	n, err := s.Store.ConfirmHeardClaims(ctx)
 	if n > 0 {
 		slog.Info("claims confirmed by code", "count", n)

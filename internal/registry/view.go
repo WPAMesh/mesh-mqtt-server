@@ -19,22 +19,36 @@ type nodeView struct {
 	*Radio
 	History []*Build
 	Links   []*Link
-	CanEdit bool
-	Admin   bool
+	// Partners share a bridge with this node and agreed, as it did, to show it.
+	Partners []*Radio
+	Bridges  []*Member
+	CanEdit  bool
+	Admin    bool
 	// Private shows what only the owner and admins may see.
 	Private bool
 	Saved   bool
 }
 
-func (v nodeView) shownLinks() []*Link {
-	if v.Private {
-		return v.Links
+type namedNode struct{ Key, Name string }
+
+// publicLinks lists the nodes everyone may know this one is linked to. It
+// doesn't tell cables and shared bridges apart.
+func (v nodeView) publicLinks() []namedNode {
+	var out []namedNode
+	seen := map[string]bool{}
+	add := func(key, name string) {
+		if !seen[key] {
+			seen[key] = true
+			out = append(out, namedNode{key, nameOr(name, key)})
+		}
 	}
-	var out []*Link
 	for _, l := range v.Links {
 		if l.Public() {
-			out = append(out, l)
+			add(l.OtherKey, l.OtherName)
 		}
+	}
+	for _, p := range v.Partners {
+		add(p.NodeKey, p.Name)
 	}
 	return out
 }
@@ -44,6 +58,7 @@ type editView struct {
 	Form        url.Values
 	Problems    []string
 	Links       []*Link
+	Bridges     []*Member
 	LinkProblem string
 	Admin       bool
 	Today       string

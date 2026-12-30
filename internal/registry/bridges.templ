@@ -1,0 +1,246 @@
+package registry
+
+import "fmt"
+
+templ bridgesPage(n nav, bs []*Bridge, mine []*Radio, problem string) {
+	@shell(n, "Shared bridges") {
+		<div class="reg-edit">
+			<div class="page-head">
+				<div>
+					<h1>Shared bridges</h1>
+					<p>
+						if isAdmin(n.User) {
+							Non-RF connections that several nodes share. You’re an admin, so you see all of them.
+						} else {
+							Non-RF connections that several nodes share. Only their members and WPAmesh admins can see them.
+						}
+					</p>
+				</div>
+			</div>
+			if problem != "" {
+				<p class="conn__note" role="alert">{ problem }</p>
+			}
+			if len(bs) == 0 {
+				<div class="panel">
+					<h2>None yet</h2>
+					<p>If someone sent you a join link, open it to add your nodes. Two nodes joined by a cable don’t need a bridge: add that as a link on either node’s page.</p>
+				</div>
+			} else {
+				<ul class="reg-list">
+					for _, b := range bs {
+						<li>
+							<div class="reg-list__who"><a class="reg-name" href={ bridgeURL(b.ID) }>{ b.Name }</a></div>
+							<span class="text-tertiary">{ plural(b.Count, "node") }</span>
+						</li>
+					}
+				</ul>
+			}
+			if len(mine) > 0 {
+				<details class="panel reg-more" open?={ problem != "" }>
+					<summary>Create a shared bridge</summary>
+					<form method="post" action="/bridges" class="reg-form">
+						<p>You’ll get a join link to send to everyone else on it.</p>
+						<div class="reg-row">
+							<label class="reg-field"><span>Name</span><input class="reg-input" name="name" required maxlength="80"/></label>
+							<label class="reg-field">
+								<span>Your first node on it</span>
+								<select class="reg-input" name="node">
+									for _, r := range mine {
+										<option value={ r.NodeKey }>{ r.DisplayName() }</option>
+									}
+								</select>
+							</label>
+						</div>
+						<div class="reg-buttons"><button class="button">Create bridge</button></div>
+					</form>
+				</details>
+			}
+		</div>
+	}
+}
+
+func bridgeURL(id int64) templ.SafeURL { return templ.SafeURL(fmt.Sprintf("/bridges/%d", id)) }
+
+templ bridgePage(n nav, v bridgeView) {
+	@shell(n, v.Name) {
+		<div class="reg-edit">
+			<div class="page-head">
+				<div>
+					<h1>{ v.Name }</h1>
+					<p>{ plural(v.Count, "node") } on it now. Only its members and WPAmesh admins can see this page.</p>
+				</div>
+			</div>
+			if v.Problem != "" {
+				<p class="conn__note" role="alert">{ v.Problem }</p>
+			}
+			if v.AutoTopic != nil {
+				<section class="panel reg-stack">
+					<h2>Fills itself in</h2>
+					<p>The MQTT server adds nodes it can read on <code>{ *v.AutoTopic }</code>. Nodes using a different key can’t be read, so they aren’t on this bridge even if they share the topic. Give those their own bridge.</p>
+				</section>
+			} else if v.JoinURL != "" {
+				<section class="panel reg-stack">
+					<h2>Join link</h2>
+					<p>Send this to the operator of every other node on the bridge. Anyone with the link can see its name and join.</p>
+					@command(v.JoinURL, "the join link")
+					if v.Manage {
+						<form method="post"><button class="link-button" name="action" value="new-link">Replace it with a new link</button></form>
+					}
+				</section>
+			}
+			<section class="panel reg-form" aria-labelledby="members">
+				<h2 id="members">Nodes</h2>
+				for _, m := range v.Members {
+					if m.State == "ask" {
+						<div class="reg-link">
+							@memberName(m)
+							<p>Seen on this bridge, but it may only have been heard over the air. Its operator is asked once they've claimed it.</p>
+							if v.canChange(m) {
+								<form method="post" action={ templ.SafeURL(fmt.Sprintf("/bridges/%d/answer", v.ID)) } class="reg-buttons">
+									<input type="hidden" name="node" value={ m.NodeKey }/>
+									<input type="hidden" name="from" value="bridge"/>
+									<button class="button button--small" name="answer" value="yes">It’s on the bridge</button>
+									<button class="button button--small" name="answer" value="no">It isn’t</button>
+								</form>
+							}
+						</div>
+					} else if v.canChange(m) {
+						<details class="reg-link">
+							<summary>@memberName(m)</summary>
+							<form method="post" class="reg-form">
+								<input type="hidden" name="node" value={ m.NodeKey }/>
+								@memberFields(m, m.OwnerID != nil && *m.OwnerID == v.UserID)
+								<div class="reg-buttons">
+									<button class="button" name="action" value="save">Save</button>
+									<button class="button button--danger" name="action" value="remove">It was never on this bridge</button>
+								</div>
+								if m.Source == "auto" {
+									<p class="reg-hint">The MQTT server keeps this node’s entry up to date. If you save a change here, it stops doing that for this node.</p>
+								}
+							</form>
+						</details>
+					} else {
+						<div class="reg-link">@memberName(m)</div>
+					}
+				}
+			</section>
+			if v.Admin || len(v.Mine) > 0 {
+				<details class="panel reg-more">
+					<summary>Add a node</summary>
+					<form method="post" class="reg-form">
+						if v.Admin {
+							<label class="reg-field"><span>Node</span><input class="reg-input" name="node" required placeholder="Name or public key" maxlength="200"/></label>
+						} else {
+							<label class="reg-field">
+								<span>Node</span>
+								<select class="reg-input" name="node">
+									for _, r := range v.Mine {
+										<option value={ r.NodeKey }>{ r.DisplayName() }</option>
+									}
+								</select>
+							</label>
+						}
+						@memberFields(&Member{Sends: true, Receives: true}, !v.Admin)
+						<div class="reg-buttons"><button class="button" name="action" value="add">Add node</button></div>
+					</form>
+				</details>
+			}
+			if v.Manage {
+				<details class="panel reg-more">
+					<summary>Rename this bridge</summary>
+					<form method="post" class="reg-form">
+						<label class="reg-field"><span>Name</span><input class="reg-input" name="name" value={ v.Name } required maxlength="80"/></label>
+						<div class="reg-buttons"><button class="button" name="action" value="rename">Save name</button></div>
+					</form>
+				</details>
+			}
+			<p class="reg-hint">Do two nodes here also hear each other by radio? Add that pair as a link on either node’s page and say so, and the report will keep their signal readings.</p>
+		</div>
+	}
+}
+
+templ memberName(m *Member) {
+	<span class="reg-name">{ nameOr(m.NodeName, m.NodeKey) }</span>
+	<span class="text-tertiary">{ memberSummary(m) }</span>
+}
+
+func memberSummary(m *Member) string {
+	s := "no owner yet"
+	if m.OwnerName != nil {
+		s = "run by " + *m.OwnerName
+	}
+	if m.State == "in" && m.Direction() != "both" {
+		s += ", " + map[string]string{"sends": "only sends", "receives": "only receives"}[m.Direction()]
+	}
+	if m.Until != nil {
+		s += ", until " + formatDay(m.Until)
+	}
+	return s
+}
+
+// memberFields asks about publishing only for the viewer's own node, because
+// nobody else can agree to that.
+templ memberFields(m *Member, own bool) {
+	<fieldset><legend>Which way does its traffic go?</legend>@choices("direction", directions, m.Direction())</fieldset>
+	@dateFields(dateValue(m.Since), dateValue(m.Until))
+	if own {
+		<label class="reg-check">
+			<input type="checkbox" name="publish" value="1" checked?={ m.Publish }/>
+			<span><strong>Show who this node is linked to</strong><br/>Only names nodes whose operators also agree, and never the bridge. Others may still work links out from mesh traffic.</span>
+		</label>
+	}
+}
+
+templ dateFields(since, until string) {
+	<div class="reg-row">
+		<label class="reg-field"><span>Since (if you know)</span><input class="reg-input" type="date" name="since" value={ since }/></label>
+		<label class="reg-field"><span>Until (if it’s over)</span><input class="reg-input" type="date" name="until" value={ until }/></label>
+	</div>
+}
+
+templ joinPage(n nav, b *Bridge, mine []*Radio, problem string) {
+	@shell(n, "Join a bridge") {
+		<div class="reg-narrow reg-stack">
+			<div>
+				<h1 class="reg-title">Join { b.Name }</h1>
+				<p>Add the nodes you run that are on this bridge. Its members and WPAmesh admins will see them there.</p>
+			</div>
+			if problem != "" {
+				<p class="conn__note" role="alert">{ problem }</p>
+			}
+			if len(mine) == 0 {
+				<div class="panel">
+					<h2>No nodes to add</h2>
+					<p>Every node you’ve claimed is already on it, or you haven’t claimed any yet. Claim yours, then open this link again.</p>
+					<p class="reg-gap"><a class="button button--gold" href="/claim">Claim a node</a></p>
+				</div>
+			} else {
+				<form method="post" class="panel reg-form">
+					<fieldset>
+						<legend>Your nodes on this bridge</legend>
+						<div class="reg-stack">
+							for _, r := range mine {
+								<label class="reg-check"><input type="checkbox" name="node" value={ r.NodeKey } checked?={ len(mine) == 1 }/><span><strong>{ r.DisplayName() }</strong></span></label>
+							}
+						</div>
+					</fieldset>
+					@memberFields(&Member{Sends: true, Receives: true}, true)
+					<div class="reg-buttons"><button class="button button--gold">Join bridge</button></div>
+				</form>
+			}
+		</div>
+	}
+}
+
+templ bridgeQuestion(m *Member) {
+	<form class="panel reg-question" method="post" action={ templ.SafeURL(fmt.Sprintf("/bridges/%d/answer", m.BridgeID)) }>
+		<input type="hidden" name="node" value={ m.NodeKey }/>
+		<h2>A question about your node</h2>
+		<p>The MQTT server saw <strong>{ nameOr(m.NodeName, m.NodeKey) }</strong> on a shared bridge. Is it connected to that bridge itself?</p>
+		<div class="reg-buttons">
+			<button class="button" name="answer" value="yes">Yes, it’s connected</button>
+			<button class="button" name="answer" value="no">No, another node heard it</button>
+		</div>
+		<p class="reg-hint">We ask because some bridges pass on everything they hear by radio. Your answer isn’t published.</p>
+	</form>
+}

@@ -151,7 +151,13 @@ a.reg-name:hover { text-decoration: underline; }
 .reg-form:has([name="power"][value="solar"]:checked) .reg-solar,
 .reg-form:has([name="power"][value="battery"]:checked) .reg-solar { display: flex; }
 .reg-form:has([name="power"][value="battery"]:checked) .reg-only-solar { display: none; }
-.reg-solar__picture:not([hidden]) { display: flex; }
+.reg-form:not(:has([name="power"][value="battery"]:checked)) .reg-solar__picture:not([hidden]) { display: flex; }
+.reg-solar__picture .is-unset { opacity: 0.3; }
+.reg-solar__picture .is-hidden { display: none; }
+.reg-tilt__head { display: flex; justify-content: space-between; align-items: baseline; gap: 1rem; }
+.reg-tilt__head label { color: var(--mg-color-secondary); font-weight: 600; }
+.reg-tilt input[type="range"] { display: block; width: 100%; min-height: 44px; margin: 0; accent-color: var(--mg-color-primary); cursor: pointer; }
+.reg-tilt input.is-unset { filter: grayscale(1); opacity: 0.5; }
 .reg-changed { display: none; }
 .reg-form:has([name="why"][value="changed"]:checked) .reg-changed { display: flex; }
 

@@ -10,7 +10,7 @@ import (
 
 templ shell(n nav, title string) {
 	@components.Base(title + " - WPAmesh Nodes") {
-		<link rel="stylesheet" href="/static/css/registry.css"/>
+		<link rel="stylesheet" href={ asset("css/registry.css") }/>
 		<div class="wrapper">
 			<header class="site-header">
 				<div class="site-header__inner">
@@ -45,7 +45,7 @@ templ shell(n nav, title string) {
 				Part of <a href="https://wpamesh.net/">WPAmesh</a> · <a href="https://github.com/WPAMesh/mesh-mqtt-server">GitHub</a>
 			</footer>
 		</div>
-		<script src="/static/registry.js"></script>
+		<script src={ asset("registry.js") }></script>
 	}
 }
 
@@ -74,7 +74,7 @@ templ messagePage(n nav, title, text string) {
 
 templ loginPage(errorCode string, public bool) {
 	@components.BaseLogin("Log in - WPAmesh Nodes") {
-		<link rel="stylesheet" href="/static/css/registry.css"/>
+		<link rel="stylesheet" href={ asset("css/registry.css") }/>
 		<div class="login">
 			<main class="login__main">
 				<section class="login__card" aria-labelledby="login-title">
@@ -611,7 +611,19 @@ templ editPage(n nav, v editView) {
 								@textField(v.Form, "battery", "Battery (mAh)", "numeric", "")
 							</div>
 							<div class="reg-only-solar reg-stack">
-								@textField(v.Form, "tilt", "Panel tilt: 0 is flat, 90 is upright", "decimal", "")
+								// Without scripts this is a plain number box
+								<div class="reg-tilt">
+									<div id="tilt-typed">
+										@textField(v.Form, "tilt", "Panel tilt: 0 is flat, 90 is upright", "decimal", "")
+									</div>
+									<div id="tilt-slide" hidden>
+										<div class="reg-tilt__head">
+											<label for="tilt-range">Panel tilt: <span id="tilt-text"></span></label>
+											<button type="button" id="tilt-clear" class="link-button">Clear</button>
+										</div>
+										<input type="range" id="tilt-range" min="0" max="90" step="5" value="45"/>
+									</div>
+								</div>
 								<fieldset>
 									<legend>Panel faces</legend>
 									<div class="reg-choices reg-choices--compass">
@@ -627,7 +639,7 @@ templ editPage(n nav, v editView) {
 							<svg viewBox="0 0 220 230" aria-hidden="true" fill="none" stroke-linecap="round" stroke-linejoin="round">
 								<path d="M20 112H200" stroke="#6a6a70" stroke-width="2"></path>
 								<path d="M110 112V72" stroke="#9a9a9e" stroke-width="4"></path>
-								<g id="panel-tilt"><path d="M66 72H154" stroke="#f0f0f2" stroke-width="7"></path><path d="M110 64V42M103 49l7-7 7 7" stroke="#FFB81C" stroke-width="2.5"></path></g>
+								<g id="panel-tilt" transform="rotate(45 110 72)"><path d="M66 72H154" stroke="#f0f0f2" stroke-width="7"></path><path d="M110 64V42M103 49l7-7 7 7" stroke="#FFB81C" stroke-width="2.5"></path></g>
 								<circle cx="110" cy="180" r="36" stroke="#4a4a4f" stroke-width="2"></circle>
 								<path d="M110 138v8M110 214v8M68 180h8M144 180h8" stroke="#6a6a70" stroke-width="2"></path>
 								<g id="panel-facing"><path d="M110 194V156M102 165l8-9 8 9" stroke="#FFB81C" stroke-width="3"></path></g>

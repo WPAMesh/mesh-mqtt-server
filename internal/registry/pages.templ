@@ -550,8 +550,18 @@ templ editPage(n nav, v editView) {
 							<span>Antenna</span>
 							<select class="reg-input" name="antenna">
 								<option value="">Choose one</option>
-								for _, a := range antennas {
-									<option value={ a.Label } data-gain={ a.Gain } selected?={ a.Label == v.Form.Get("antenna") }>{ a.Label }</option>
+								for _, g := range antennas {
+									<optgroup label={ g.Label }>
+										for _, a := range g.Antennas {
+											<option value={ a.Name } data-gain={ a.Gain } selected?={ a.Name == v.Form.Get("antenna") }>
+												if a.Note != "" {
+													{ a.Name + " (" + a.Note + ")" }
+												} else {
+													{ a.Name }
+												}
+											</option>
+										}
+									</optgroup>
 								}
 							</select>
 						</label>
@@ -561,7 +571,7 @@ templ editPage(n nav, v editView) {
 						@textField(v.Form, "height", "Height off the ground (ft)", "decimal", "")
 						<fieldset class="reg-field reg-field--wide"><legend>Where is the antenna?</legend>@choices("placement", placements, v.Form.Get("placement"))</fieldset>
 					</div>
-					<p class="reg-hint">Measure height from the ground to the antenna, not from sea level.</p>
+					<p class="reg-hint">Gain is filled in for antennas we know. Change it if yours is different. Measure height from the ground to the antenna, not from sea level.</p>
 					<fieldset><legend>Power</legend>@choices("power", powers, v.Form.Get("power"))</fieldset>
 					<div class="reg-solar">
 						<div class="reg-solar__fields">

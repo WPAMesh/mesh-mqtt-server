@@ -14,8 +14,14 @@ const antennaUnsure = "Not sure"
 type option struct{ Value, Label string }
 
 type antennaOption struct {
-	Label string
-	Gain  string // filled in for you when it's known
+	Name string // what's saved, so don't reword one that's in use
+	Gain string // dBi, filled in for people who don't know it
+	Note string // shown after the name in the list only
+}
+
+type antennaGroup struct {
+	Label    string
+	Antennas []antennaOption
 }
 
 var (
@@ -27,10 +33,20 @@ var (
 	linkChoices  = []option{{"no", "No"}, {"yes", "Yes"}, {"unsure", "Not sure"}}
 	radioChoices = []option{{"never", "Never"}, {"sometimes", "Sometimes"}, {"usually", "Usually"}, {"unsure", "Not sure"}}
 	positions    = []option{{"county", "County only"}, {"rounded", "Within 2 miles"}, {"exact", "Exact position"}}
-	antennas     = []antennaOption{
-		{"Fiberglass omni, 3 dBi", "3"}, {"Fiberglass omni, 5.8 dBi", "5.8"}, {"Fiberglass omni, 8 dBi", "8"},
-		{"Fiberglass omni, other gain", ""}, {"Yagi", ""}, {"Panel or patch", ""}, {"Magnetic mount", ""},
-		{"Stock antenna", ""}, {"Something else", ""}, {antennaUnsure, ""},
+	antennas     = []antennaGroup{
+		{"Popular antennas", []antennaOption{
+			{"Alfa 915 outdoor", "5", "7 in, 5 dBi"},
+			{"Rokland fiberglass", "5.8", "32 in, 5.8 dBi"},
+			// MuziWorks lists no gain, and MakerHawk's is sold as 10 dBi, which a
+			// whip this size can't reach. 2 to 3 dBi is realistic, so use the middle.
+			{"MuziWorks 17 cm whip", "2.5", "2–3 dBi"},
+			{"MakerHawk 17 cm whip", "2.5", "2–3 dBi"},
+		}},
+		{"Other types", []antennaOption{
+			{"Fiberglass omni, 3 dBi", "3", ""}, {"Fiberglass omni, 5.8 dBi", "5.8", ""}, {"Fiberglass omni, 8 dBi", "8", ""},
+			{"Fiberglass omni, other gain", "", ""}, {"Yagi", "", ""}, {"Panel or patch", "", ""}, {"Magnetic mount", "", ""},
+			{"Stock antenna", "", ""}, {"Something else", "", ""}, {antennaUnsure, "", ""},
+		}},
 	}
 )
 
@@ -41,6 +57,19 @@ func label(opts []option, value string) string {
 		}
 	}
 	return ""
+}
+
+// knownGain is the gain to use for an antenna when nobody typed one.
+func knownGain(name string) *float64 {
+	for _, g := range antennas {
+		for _, a := range g.Antennas {
+			if a.Name == name && a.Gain != "" {
+				f, _ := strconv.ParseFloat(a.Gain, 64)
+				return &f
+			}
+		}
+	}
+	return nil
 }
 
 func formatNumber(f *float64) string {
@@ -113,6 +142,9 @@ func parseDetails(v url.Values, today time.Time) (d details, problems []string) 
 	b.Hardware = text("hardware", "Hardware")
 	b.Antenna = text("antenna", "Antenna")
 	b.GainDBi = number("gain", "Antenna gain", -20, 40)
+	if strings.TrimSpace(v.Get("gain")) == "" {
+		b.GainDBi = knownGain(b.Antenna)
+	}
 	b.HeightFt = number("height", "Height off the ground", 0, 2500)
 	b.Placement = choice("placement", "where the antenna is", "", placements)
 	b.Power = choice("power", "power", "", powers)

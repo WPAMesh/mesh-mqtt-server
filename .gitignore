@@ -2,6 +2,7 @@
 server
 genpass
 mesh-mqtt-server
+/registry
 
 # Re-allow directories
 !*/

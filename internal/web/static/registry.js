@@ -12,10 +12,15 @@ document.addEventListener('DOMContentLoaded', () => {
   const form = document.getElementById('details');
   if (!form) return;
 
-  // Choosing a known antenna fills in its gain
-  form.elements.antenna.addEventListener('change', (e) => {
-    const gain = e.target.selectedOptions[0].dataset.gain;
-    if (gain) form.elements.gain.value = gain;
+  // Choosing a known antenna fills in its gain. Switching to an unknown one
+  // clears a gain we filled in, but never one that was typed.
+  const antenna = form.elements.antenna;
+  const knownGain = () => antenna.selectedOptions[0].dataset.gain || '';
+  let filled = knownGain();
+  antenna.addEventListener('change', () => {
+    const gain = knownGain();
+    if (gain || form.elements.gain.value === filled) form.elements.gain.value = gain;
+    filled = gain;
   });
 
   // The picture follows the panel's tilt and direction

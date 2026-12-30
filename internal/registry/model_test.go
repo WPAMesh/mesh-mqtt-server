@@ -2,8 +2,10 @@ package registry
 
 import (
 	"math"
+	"net/url"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestCounties(t *testing.T) {
@@ -37,6 +39,27 @@ func TestClaimNameFits(t *testing.T) {
 		got := claimName(name, "ABCDE")
 		if len(got) > 31 || !strings.HasSuffix(got, "ABCDE") || strings.ContainsAny(got, "\n\ufffd") {
 			t.Errorf("claimName(%q) = %q (%d bytes)", name, got, len(got))
+		}
+	}
+}
+
+func TestKnownAntennaFillsInGain(t *testing.T) {
+	for _, c := range []struct{ antenna, typed, want string }{
+		{"Alfa 915 outdoor", "", "5"}, {"MuziWorks 17 cm whip", "", "2.5"}, {"Alfa 915 outdoor", "4.5", "4.5"}, {"Yagi", "", ""},
+	} {
+		d, problems := parseDetails(url.Values{"antenna": {c.antenna}, "gain": {c.typed}}, time.Now())
+		if got := formatNumber(d.build.GainDBi); got != c.want || problems != nil {
+			t.Errorf("%s with %q typed: gain %q, want %q (%v)", c.antenna, c.typed, got, c.want, problems)
+		}
+	}
+	// A saved name must always find its option again
+	seen := map[string]bool{}
+	for _, g := range antennas {
+		for _, a := range g.Antennas {
+			if seen[a.Name] {
+				t.Errorf("%q is listed twice", a.Name)
+			}
+			seen[a.Name] = true
 		}
 	}
 }

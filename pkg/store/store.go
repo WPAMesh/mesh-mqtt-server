@@ -24,6 +24,7 @@ type Stores struct {
 	BlockedNodes   BlockedNodeStore
 	Bridges        BridgeStore
 	ObserverClaims ObserverClaimStore
+	BridgeNodes    BridgeNodeStore
 	db             *sqlx.DB
 }
 
@@ -38,6 +39,7 @@ func New(dbconn *sqlx.DB) (*Stores, error) {
 		BlockedNodes:   NewBlockedNodeStore(dbconn),
 		Bridges:        NewBridgeStore(dbconn),
 		ObserverClaims: NewObserverClaimStore(dbconn),
+		BridgeNodes:    NewBridgeNodeStore(dbconn),
 	}, nil
 }
 

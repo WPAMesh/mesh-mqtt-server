@@ -5,6 +5,7 @@ import (
 	"encoding/base64"
 	"regexp"
 	"strings"
+	"time"
 
 	mqtt "github.com/mochi-mqtt/server/v2"
 	"github.com/mochi-mqtt/server/v2/packets"
@@ -29,7 +30,8 @@ type MeshCoreHookOptions struct {
 // MeshCoreHook handles MeshCore protocol packets received via MQTT.
 type MeshCoreHook struct {
 	mqtt.HookBase
-	config *MeshCoreHookOptions
+	config      *MeshCoreHookOptions
+	bridgeNodes bridgeNodeTracker
 }
 
 // EnrichClient classifies MeshCore clients during authentication.
@@ -98,6 +100,7 @@ func (h *MeshCoreHook) ID() string {
 func (h *MeshCoreHook) Provides(b byte) bool {
 	return bytes.Contains([]byte{
 		mqtt.OnPublish,
+		mqtt.OnDisconnect,
 	}, []byte{b})
 }
 
@@ -215,6 +218,13 @@ func (h *MeshCoreHook) OnPublish(cl *mqtt.Client, pk packets.Packet) (packets.Pa
 		}
 	}
 
+	if h.config.Storage != nil {
+		nodes := h.bridgeNodes.note(cl.ID, pk.TopicName, &packet, subscribesTo(cl, pk.TopicName), time.Now())
+		if err := h.config.Storage.BridgeNodes.Seen(nodes); err != nil {
+			h.Log.Error("failed to record bridge nodes", "client", cl.ID, "error", err)
+		}
+	}
+
 	// Process specific payload types
 	switch packet.PayloadType() {
 	case codec.PayloadTypeAdvert:
@@ -228,6 +238,11 @@ func (h *MeshCoreHook) OnPublish(cl *mqtt.Client, pk packets.Packet) (packets.Pa
 // processAdvert handles ADVERT payloads by extracting node info and saving to database.
 func (h *MeshCoreHook) processAdvert(packet *codec.Packet, meshID string, clientID string, userID *int) {
 	processMeshCoreAdvert(h.Log, h.config.Storage, h.config.AuthHook, packet, meshID, clientID, userID)
+}
+
+// OnDisconnect forgets which nodes a bridge client carried.
+func (h *MeshCoreHook) OnDisconnect(cl *mqtt.Client, _ error, _ bool) {
+	h.bridgeNodes.forget(cl.ID)
 }
 
 // Stop gracefully stops the MeshCore hook.

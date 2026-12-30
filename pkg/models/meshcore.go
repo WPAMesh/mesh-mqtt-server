@@ -31,3 +31,14 @@ func (n *MeshCoreNodeInfo) GetMeshCoreID() core.MeshCoreID {
 func (n *MeshCoreNodeInfo) HasLocation() bool {
 	return n.Latitude != nil && n.Longitude != nil
 }
+
+// BridgeNode is a MeshCore node sending on one of our bridge topics.
+type BridgeNode struct {
+	PubKey string `db:"pub_key"` // lowercase hex
+	Topic  string `db:"topic"`
+	// Certain is false when the node may only have been heard over the air by
+	// a bridge set to forward what it receives.
+	Certain bool `db:"certain"`
+	// Receives is whether the client also subscribes to the topic.
+	Receives bool `db:"receives"`
+}

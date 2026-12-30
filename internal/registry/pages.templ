@@ -568,10 +568,13 @@ templ editPage(n nav, v editView) {
 					</div>
 					<div class="reg-row">
 						@textField(v.Form, "gain", "Antenna gain (dBi)", "decimal", "")
+						<p class="reg-aside"><strong><span aria-hidden="true">▲ </span>Don’t trust the gain on Amazon and similar listings.</strong> Small whips sold as “10 dBi” are usually 2–3 dBi. We fill it in for antennas we know.</p>
+					</div>
+					<div class="reg-row">
 						@textField(v.Form, "height", "Height off the ground (ft)", "decimal", "")
 						<fieldset class="reg-field reg-field--wide"><legend>Where is the antenna?</legend>@choices("placement", placements, v.Form.Get("placement"))</fieldset>
 					</div>
-					<p class="reg-hint">Gain is filled in for antennas we know. Change it if yours is different. Measure height from the ground to the antenna, not from sea level.</p>
+					<p class="reg-hint">Measure height from the ground to the antenna, not from sea level.</p>
 					<fieldset><legend>Power</legend>@choices("power", powers, v.Form.Get("power"))</fieldset>
 					<div class="reg-solar">
 						<div class="reg-solar__fields">

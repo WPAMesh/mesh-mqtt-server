@@ -91,6 +91,15 @@ a.reg-name:hover { text-decoration: underline; }
 .reg-row { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 1.25rem; }
 .reg-field { flex: 1 1 200px; min-width: 0; }
 .reg-stack > .reg-field, .reg-form > .reg-field { flex: none; }
+.reg-aside {
+  flex: 2.2 1 280px;
+  padding: 0.6rem 0.8rem;
+  border: 1px solid rgba(255, 154, 92, 0.5);
+  border-radius: 8px;
+  background: rgba(255, 154, 92, 0.08);
+  color: #f0d2bf;
+  font-size: 0.875rem;
+}
 .reg-field--wide { flex: 1.6 1 280px; }
 
 .reg-input {
